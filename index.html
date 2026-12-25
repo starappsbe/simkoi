@@ -180,6 +180,7 @@
         <h1>🎏 SimKoi</h1>
         <div class="stat"><span>💴 <span class="wide">Budget :</span></span> <strong id="budget"></strong></div>
         <div class="stat"><span>👘 <span class="wide">Visiteurs :</span></span> <strong id="visitors"></strong></div>
+        <div class="stat wide"><span>🪙 Offrandes :</span> <strong id="income"></strong></div>
         <div class="stat"><span>🐟 <span class="wide">Koi :</span></span> <strong id="koi"></strong></div>
         <button id="share" class="owner-only" onclick="shareGarden()">🔗 Partager</button>
         <button class="owner-only" onclick="newGarden()">🔄 Nouveau jardin</button>
@@ -227,6 +228,10 @@
             bonsai:   { label: '🪴 Bonzaï', cost: 90 }
         };
         const TILE_TYPES = Object.keys(TILES);
+        // Chaque sorte de décor proche d'une maison de thé ou d'une pagode y augmente les offrandes de 20 %
+        const DECORATIONS = ['sakura', 'bamboo', 'zen', 'torii', 'bonsai'];
+        const DECOR_BONUS = 0.2;
+        const DECOR_RANGE = 2; // en cases, diagonales comprises
 
         let budget = START_BUDGET;
         let visitors = 0;
@@ -795,10 +800,13 @@
         function buildTile(gx, gz, type) {
             const problem = buildProblem(gx, gz, type);
             if (problem) return showMessage(problem);
+            const before = income();
             budget -= TILES[type].cost;
             // Un pont garde l'apparence du cours d'eau qu'il enjambe
             setTile(gx, gz, type, type === 'bridge' ? seeds[gx][gz] : Math.floor(Math.random() * 2 ** 31));
             afterChange(gx, gz);
+            const gain = income() - before;
+            if (gain > 0) showMessage(`🪙 +${gain} ¥ d'offrandes toutes les 5 s`);
         }
 
         function eraseTile(gx, gz) {
@@ -1231,10 +1239,30 @@
         TILE_TYPES.forEach(type => addTool(type, TILES[type].label, TILES[type].cost));
         addTool('erase', '🧹 Effacer', ERASE_COST);
 
+        // Nombre de sortes de décor différentes autour d'une case
+        function decorVariety(gx, gz) {
+            const found = new Set();
+            for (let x = gx - DECOR_RANGE; x <= gx + DECOR_RANGE; x++) for (let z = gz - DECOR_RANGE; z <= gz + DECOR_RANGE; z++) {
+                if (inGrid(x, z) && DECORATIONS.includes(grid[x][z])) found.add(grid[x][z]);
+            }
+            return found.size;
+        }
+
+        // Offrandes toutes les 5 secondes : 0,50 ¥ par visiteur, plus le bonus des décors
+        function income() {
+            let total = 0;
+            grid.forEach((column, gx) => column.forEach((type, gz) => {
+                const guests = type && TILES[type].visitors;
+                if (guests) total += guests * 0.5 * (1 + DECOR_BONUS * decorVariety(gx, gz));
+            }));
+            return Math.round(total);
+        }
+
         function updateUI() {
             visitors = grid.flat().reduce((sum, type) => sum + (type && TILES[type].visitors || 0), 0);
             document.getElementById('budget').innerText = budget.toLocaleString('fr-FR') + ' ¥';
             document.getElementById('visitors').innerText = visitors;
+            document.getElementById('income').innerText = `+${income()} ¥ / 5 s`;
         }
 
         let messageTimer;
@@ -1400,7 +1428,7 @@
         // Offrandes des visiteurs toutes les 5 secondes
         setInterval(() => {
             if (visitors > 0 && !readOnly) {
-                budget += Math.floor(visitors * 0.5);
+                budget += income();
                 updateUI();
                 saveGarden();
             }

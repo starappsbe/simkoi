@@ -12,13 +12,13 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 | --- | --- | --- |
 | 🌊 Cours d'eau | 50 ¥ | Accueille des koi, et des promeneurs sur ses rives |
 | 🌉 Pont | 150 ¥ | Se pose sur un cours d'eau, entre deux rives face à face |
-| 🌸 Cerisiers | 100 ¥ | Décoratif |
-| 🎋 Bambous | 80 ¥ | Décoratif |
-| 🪨 Jardin zen | 120 ¥ | Décoratif |
-| ⛩️ Torii | 150 ¥ | Décoratif |
+| 🌸 Cerisiers | 100 ¥ | Décor : augmente les offrandes |
+| 🎋 Bambous | 80 ¥ | Décor : augmente les offrandes |
+| 🪨 Jardin zen | 120 ¥ | Décor : augmente les offrandes |
+| ⛩️ Torii | 150 ¥ | Décor : augmente les offrandes |
 | 🍵 Maison de thé | 200 ¥ | +10 visiteurs |
 | 🏯 Pagode | 500 ¥ | +50 visiteurs |
-| 🪴 Bonzaï | 90 ¥ | Décoratif : pin, ou parfois érable rouge |
+| 🪴 Bonzaï | 90 ¥ | Décor : augmente les offrandes (pin, ou parfois érable rouge) |
 | 🧹 Effacer | 20 ¥ | Libère la case, sans remboursement (effacer un pont laisse le cours d'eau) |
 
 - Des cases d'eau côte à côte forment un étang.
@@ -26,6 +26,7 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 - Il y a environ un koi pour deux cases d'eau, jusqu'à 32.
 - Plus il y a de visiteurs, plus il y a de promeneurs. Ils ne traversent l'eau que par les ponts.
 - Toutes les 5 secondes, les visiteurs laissent 0,50 ¥ chacun en offrande.
+- Chaque sorte de décor différente à deux cases ou moins d'une maison de thé ou d'une pagode augmente ses offrandes de 20 %. Avec les cinq sortes, elles doublent ; répéter le même décor n'ajoute rien.
 
 ### Contrôles
 
