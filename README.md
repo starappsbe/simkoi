@@ -21,6 +21,7 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 | 🧹 Effacer | 20 ¥ | Libère la case, sans remboursement (effacer un pont laisse le cours d'eau) |
 
 - Des cases d'eau côte à côte forment un étang.
+- Des jardins zen côte à côte se rejoignent en un seul grand jardin.
 - Il y a environ un koi pour deux cases d'eau, jusqu'à 32.
 - Plus il y a de visiteurs, plus il y a de promeneurs. Ils ne traversent l'eau que par les ponts.
 - Toutes les 5 secondes, les visiteurs laissent 0,50 ¥ chacun en offrande.
