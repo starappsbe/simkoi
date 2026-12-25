@@ -135,6 +135,32 @@
             font-size: 14px;
             color: #ffb7c5;
         }
+        #koi-label button {
+            display: block;
+            min-height: 40px;
+            margin: 6px auto 2px;
+            pointer-events: auto;
+        }
+        #breeding {
+            display: none;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            box-sizing: border-box;
+            width: 400px;
+            max-width: calc(100vw - 16px);
+            padding: 12px 16px;
+            font-size: 14px;
+            line-height: 1.4;
+            text-align: center;
+            background: rgba(43, 32, 38, 0.94);
+        }
+        body.breeding #breeding { display: block; }
+        body.breeding #toolbar { display: none; }
+        #breeding strong { color: #ffb7c5; }
+        #breeding small { display: block; font-size: 12px; }
+        #breeding div { display: flex; gap: 8px; margin-top: 10px; }
+        #breeding button { flex: 1; min-height: 44px; }
         #varieties {
             display: none;
             top: 15px;
@@ -149,6 +175,9 @@
         body.show-varieties #varieties { display: block; }
         body.show-varieties #controls-hint { display: none; }
         #varieties header {
+            position: sticky;
+            top: -12px; /* garde le bouton de fermeture visible quand la liste défile */
+            background: #2b2026;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -173,6 +202,8 @@
             font-size: 14px;
         }
         #varieties li.absent { opacity: 0.6; }
+        #varieties li.heading { margin-top: 6px; font-size: 13px; font-weight: 600; color: #ffb7c5; }
+        body.read-only #varieties .crossed { display: none; }
         #varieties li > div { flex: 1; }
         #varieties small { display: block; font-size: 12px; }
         #varieties .swatch {
@@ -181,6 +212,8 @@
             height: 24px;
             border-radius: 50%;
             box-shadow: 0 0 0 1px rgba(251, 243, 234, 0.5);
+            line-height: 24px;
+            text-align: center;
         }
         .touch-only { display: none; }
         @media (pointer: coarse) {
@@ -229,6 +262,7 @@
             #toolbar button { min-width: 0; min-height: 48px; padding: 2px 0; font-size: 10px; line-height: 1.25; }
             #toolbar .icon { display: block; font-size: 16px; }
             #toolbar small { font-size: 10px; }
+            #breeding { bottom: 8px; }
             #varieties { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 116px); }
             #message { top: 98px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; text-align: center; }
             body.read-only #message { top: 144px; }
@@ -284,6 +318,13 @@
     <div id="koi-label" class="panel" role="status"></div>
     <div id="message" class="panel" role="status"></div>
     <div id="toolbar" class="panel edit-only"></div>
+    <section id="breeding" class="panel" aria-label="Croisement de koi">
+        <span id="breeding-text" role="status"></span>
+        <div>
+            <button onclick="stopBreeding()">Annuler</button>
+            <button id="breed" class="active" onclick="breed()"></button>
+        </div>
+    </section>
     <section id="varieties" class="panel" aria-labelledby="varieties-title">
         <header>
             <h2 id="varieties-title">🎏 Variétés de koi</h2>
@@ -948,8 +989,17 @@
             { name: 'Yamabuki ogon', description: 'Jaune doré', base: 0xffb22e, spots: [0xffcf6a], amount: 0.3 },
             { name: 'Benigoi', description: 'Rouge orangé uni', base: 0xff6a1f, spots: [0xff8b3d], amount: 0.3 },
             { name: 'Tancho', description: 'Blanc, une tache rouge sur la tête', base: 0xfffaf0, spots: [], amount: 0, crown: 0xe8281c },
-            { name: 'Asagi', description: 'Gris-bleu à taches orange', base: 0x7d93a8, spots: [0xe8702c], amount: 0.35 }
+            { name: 'Asagi', description: 'Gris-bleu à taches orange', base: 0x7d93a8, spots: [0xe8702c], amount: 0.35 },
+            // Celles qui ont des parents ne naissent que d'un croisement (parentés simplifiées pour le jeu)
+            { name: 'Goshiki', description: 'Gris clair à taches rouges et noires', base: 0xb4bac4, spots: [0xd8351c, 0x22222a], amount: 0.55, parents: ['Asagi', 'Sanke'] },
+            { name: 'Hariwake', description: 'Blanc à taches dorées', base: 0xfffaf0, spots: [0xffa91f], amount: 0.5, parents: ['Yamabuki ogon', 'Kohaku'] },
+            { name: 'Ki utsuri', description: 'Noir à taches jaunes', base: 0x2a2a30, spots: [0xffc928], amount: 0.48, parents: ['Yamabuki ogon', 'Showa'] },
+            { name: 'Hi utsuri', description: 'Noir à taches rouge orangé', base: 0x2a2a30, spots: [0xf0501c], amount: 0.48, parents: ['Benigoi', 'Showa'] },
+            { name: 'Tancho sanke', description: 'Blanc à taches noires, une tache rouge sur la tête', base: 0xfffaf0, spots: [0x22222a], amount: 0.42, crown: 0xe8281c, parents: ['Tancho', 'Sanke'] },
+            { name: 'Tancho showa', description: 'Noir à taches blanches, une tache rouge sur la tête', base: 0x2a2a30, spots: [0xfffaf0], amount: 0.48, crown: 0xe8281c, parents: ['Tancho', 'Showa'] }
         ];
+        const WILD_VARIETIES = KOI_VARIETIES.filter(variety => !variety.parents); // arrivent d'elles-mêmes
+        const discovered = new Set(); // variétés déjà obtenues par croisement
         const koiMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const KOI_LENGTH = 1.4;
 
@@ -1003,15 +1053,17 @@
             return { mesh, variety, rest: Float32Array.from(positions) };
         }
 
-        function spawnKoi() {
+        // Fait venir un koi, si possible près d'un autre ; renvoie null s'il n'y a pas de place
+        function spawnKoi(variety, near) {
             const starts = [];
-            for (let p = 0; p < POINTS * POINTS; p++) if (pointInWater(p) && !reserved.has(p)) starts.push(p);
-            if (!starts.length) return;
-            const a = pick(starts), options = freeNeighbours(a);
-            if (!options.length) return;
+            for (let p = 0; p < POINTS * POINTS; p++) if (pointInWater(p) && !reserved.has(p) && freeNeighbours(p).length) starts.push(p);
+            if (!starts.length) return null;
+            const distance = (p) => Math.hypot(pointX(p) - near.mesh.position.x, pointZ(p) - near.mesh.position.z);
+            const a = near ? starts.reduce((best, p) => distance(p) < distance(best) ? p : best) : pick(starts);
+            const options = freeNeighbours(a);
             // a -> b : segment d'où il part ; c, d : points suivants ; t : avancée sur la courbe
             const koi = {
-                ...koiMesh(awaitedVarieties.shift() || pick(KOI_VARIETIES)), a, b: pick(options), c: null, d: null, t: 0,
+                ...koiMesh(variety || awaitedVarieties.shift() || pick(WILD_VARIETIES)), a, b: pick(options), c: null, d: null, t: 0,
                 cruise: 0.7 + Math.random() * 0.7, speed: 0, phase: Math.random() * 6, waiting: 0, turning: 0,
                 size: 0.95 + Math.random() * 0.2, growth: 0
             };
@@ -1020,6 +1072,7 @@
             placeKoi(koi);
             scene.add(koi.mesh);
             kois.push(koi);
+            return koi;
         }
 
         function removeKoi(koi) {
@@ -1028,6 +1081,14 @@
             koi.mesh.geometry.dispose();
             kois.splice(kois.indexOf(koi), 1);
             if (koi === identified) identifyKoi(null);
+            if (breeding && (koi === breeding.first || koi === breeding.second)) stopBreeding();
+        }
+
+        // Koi qui cède sa place : le plus ancien de la variété la plus nombreuse
+        function koiToRemove(kept = []) {
+            const count = (koi) => kois.filter(other => other.variety === koi.variety).length;
+            return kois.filter(koi => !kept.includes(koi))
+                .reduce((best, koi) => best && count(best) >= count(koi) ? best : koi, null);
         }
 
         // Retire les koi dont l'eau a disparu
@@ -1219,18 +1280,23 @@
         // Affiche l'étiquette d'un koi, ou la masque avec null
         function identifyKoi(koi) {
             identified = koi;
-            labelTime = LABEL_SECONDS;
+            labelTime = readOnly ? LABEL_SECONDS : LABEL_SECONDS + 3; // le temps de toucher « Croiser »
             koiLabel.style.display = koi ? 'block' : 'none';
             if (!koi) return;
             const name = document.createElement('strong');
             name.innerText = koi.variety.name;
             koiLabel.replaceChildren(name, koi.variety.description);
+            if (readOnly || breeding) return;
+            const button = document.createElement('button');
+            button.innerText = '💞 Croiser';
+            button.addEventListener('click', () => startBreeding(koi));
+            koiLabel.append(button);
         }
 
         // L'étiquette suit le koi, sans sortir de l'écran
         function updateKoiLabel(dt) {
             if (!identified) return;
-            if ((labelTime -= dt) <= 0) return identifyKoi(null);
+            if (!breeding && (labelTime -= dt) <= 0) return identifyKoi(null);
             const { x, y } = toScreen(identified.mesh.position.clone());
             const width = koiLabel.offsetWidth, height = koiLabel.offsetHeight;
             const left = Math.max(8, Math.min(innerWidth - width - 8, x - width / 2));
@@ -1238,31 +1304,124 @@
             koiLabel.style.transform = `translate(${left}px, ${top}px)`;
         }
 
+        // --- CROISEMENT ---
+        // Le joueur choisit deux koi, puis confirme. Une paire compatible donne une nouvelle variété
+        // une fois sur deux ; sinon, le petit a la variété d'un de ses parents.
+        const BREED_COST = 300;
+        const NEW_VARIETY_CHANCE = 0.5;
+        let breeding = null; // { first, second } : koi choisis, second à null tant qu'il manque
+
+        function startBreeding(koi) {
+            breeding = { first: koi, second: null };
+            drawing = touchStart = pressed = null;
+            cursor.visible = false;
+            document.body.classList.add('breeding');
+            toggleVarieties(false);
+            identifyKoi(koi);
+            updateBreeding();
+        }
+
+        function stopBreeding() {
+            breeding = null;
+            document.body.classList.remove('breeding');
+            identifyKoi(null);
+        }
+
+        // Koi cliqué ou touché : second parent pendant un croisement, sinon koi à identifier
+        function selectKoi(koi) {
+            if (breeding) {
+                if (koi === breeding.first) return;
+                breeding.second = koi;
+                updateBreeding();
+            }
+            identifyKoi(koi);
+        }
+
+        function updateBreeding() {
+            const { first, second } = breeding;
+            const button = document.getElementById('breed');
+            button.style.display = second ? '' : 'none';
+            button.innerText = `💞 Croiser (${BREED_COST} ¥)`;
+            document.getElementById('breeding-text').innerHTML = second
+                ? `Croiser <strong>${first.variety.name}</strong> et <strong>${second.variety.name}</strong> ?`
+                    + (kois.length >= koiCapacity() ? '<small>Le jardin est plein : un koi d\'une variété nombreuse laissera sa place au petit.</small>' : '')
+                : `Touchez un second koi, à croiser avec ce <strong>${first.variety.name}</strong>.`;
+        }
+
+        function breed() {
+            const { first, second } = breeding;
+            if (budget < BREED_COST) return showMessage('Budget insuffisant.');
+            const full = kois.length >= koiCapacity();
+            const leaving = full ? koiToRemove([first, second]) : null;
+            if (full && !leaving) return showMessage("Pas de place pour un petit : ajoutez des cours d'eau.");
+            const created = KOI_VARIETIES.find(({ parents }) => parents
+                && parents.includes(first.variety.name) && parents.includes(second.variety.name) && first.variety !== second.variety);
+            const variety = created && Math.random() < NEW_VARIETY_CHANCE ? created : pick([first, second]).variety;
+            if (leaving) removeKoi(leaving);
+            const baby = spawnKoi(variety, second);
+            if (!baby) return showMessage('Pas de place pour un petit en ce moment. Réessayez.');
+            budget -= BREED_COST;
+            const isNew = variety.parents && !discovered.has(variety.name);
+            if (isNew) discovered.add(variety.name);
+            stopBreeding();
+            identifyKoi(baby);
+            updateUI();
+            document.getElementById('koi').innerText = kois.length;
+            updateVarieties();
+            saveGarden();
+            const hint = variety === created ? ''
+                : created ? ' Cette paire peut donner une autre variété : réessayez !'
+                : ' Cette paire ne donne pas de nouvelle variété.';
+            showMessage(isNew ? `🎉 Nouvelle variété découverte : ${variety.name} !` : `🐣 Un petit ${variety.name} est né.${hint}`, 5000);
+        }
+        window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && breeding) stopBreeding(); });
+
         // --- VARIÉTÉS PRÉSENTES ---
+        const crossedHeading = document.createElement('li');
+        crossedHeading.className = 'heading crossed';
+
         const varietyRows = KOI_VARIETIES.map(variety => {
-            const css = (color) => '#' + color.toString(16).padStart(6, '0');
+            const list = document.querySelector('#varieties ul');
             const row = document.createElement('li');
-            row.innerHTML = `<span class="swatch"></span><div>${variety.name}<small>${variety.description}</small></div><strong></strong>`;
-            // Pastille : la couleur de base et les taches de la variété
-            const [first, second = first] = variety.spots.map(css);
-            row.querySelector('.swatch').style.background = variety.crown
-                ? `radial-gradient(circle, ${css(variety.crown)} 32%, ${css(variety.base)} 36%)`
-                : `radial-gradient(circle at 30% 30%, ${first} 32%, transparent 36%),
-                   radial-gradient(circle at 75% 72%, ${second} 26%, transparent 30%), ${css(variety.base)}`;
-            document.querySelector('#varieties ul').appendChild(row);
-            return { variety, row, count: row.querySelector('strong') };
+            if (variety === KOI_VARIETIES[WILD_VARIETIES.length]) list.appendChild(crossedHeading);
+            row.classList.toggle('crossed', Boolean(variety.parents));
+            row.innerHTML = '<span class="swatch"></span><div></div><strong></strong>';
+            list.appendChild(row);
+            return { variety, row, count: row.querySelector('strong'), known: null };
         });
+
+        // Une variété pas encore obtenue par croisement ne montre qu'un indice
+        function describeVariety(row, variety, known) {
+            const swatch = row.querySelector('.swatch');
+            row.querySelector('div').innerHTML = known
+                ? `${variety.name}<small>${variety.description}</small>`
+                : `???<small>À découvrir. Un des parents : ${variety.parents[0]}</small>`;
+            swatch.innerText = known ? '' : '?';
+            if (!known) return;
+            // Pastille : la couleur de base et les taches de la variété
+            const css = (color) => '#' + color.toString(16).padStart(6, '0');
+            const [first, second = first] = variety.spots.map(css);
+            const layers = [];
+            if (variety.crown) layers.push(`radial-gradient(circle, ${css(variety.crown)} 32%, transparent 36%)`);
+            if (first) layers.push(`radial-gradient(circle at 30% 30%, ${first} 32%, transparent 36%)`,
+                `radial-gradient(circle at 75% 72%, ${second} 26%, transparent 30%)`);
+            swatch.style.background = [...layers, css(variety.base)].join(', ');
+        }
 
         function updateVarieties() {
             let present = 0;
-            for (const { variety, row, count } of varietyRows) {
+            for (const entry of varietyRows) {
+                const { variety, row, count } = entry;
+                const known = !variety.parents || discovered.has(variety.name);
+                if (known !== entry.known) describeVariety(row, variety, entry.known = known);
                 const number = kois.filter(koi => koi.variety === variety).length;
                 if (number) present++;
-                count.innerText = number;
+                count.innerText = known ? number : '';
                 row.classList.toggle('absent', number === 0);
             }
+            crossedHeading.innerText = `💞 Nées d'un croisement : ${discovered.size} sur ${KOI_VARIETIES.length - WILD_VARIETIES.length}`;
             document.getElementById('varieties-summary').innerText =
-                `${kois.length} koi dans le jardin, ${present} variété${present > 1 ? 's' : ''} sur ${KOI_VARIETIES.length}`;
+                `${kois.length} koi dans le jardin, ${present} variété${present > 1 ? 's' : ''} sur ${(readOnly ? WILD_VARIETIES : KOI_VARIETIES).length}`;
         }
 
         function toggleVarieties(open = !document.body.classList.contains('show-varieties')) {
@@ -1272,15 +1431,17 @@
         window.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleVarieties(false); });
 
         // --- POPULATION ---
+        const countWater = () => grid.flat().filter(type => type === 'river' || type === 'bridge').length;
+        const koiCapacity = () => Math.min(MAX_KOI, Math.ceil(countWater() / 2));
+
         // Un koi pour deux cases d'eau, un promeneur pour six visiteurs.
         // Renvoie true si le nombre de koi a changé.
         function populate() {
             const before = kois.length;
-            const water = grid.flat().filter(type => type === 'river' || type === 'bridge').length;
-            const koiGoal = Math.min(MAX_KOI, Math.ceil(water / 2));
+            const water = countWater(), koiGoal = koiCapacity();
             const walkerGoal = water ? Math.min(MAX_WALKERS, water * 2, Math.ceil(visitors / 6)) : 0;
             if (kois.length < koiGoal) spawnKoi();
-            else if (kois.length > koiGoal) removeKoi(kois[0]);
+            else if (kois.length > koiGoal) removeKoi(koiToRemove());
             if (kois.length >= koiGoal) awaitedVarieties.length = 0;
             if (walkers.length < walkerGoal) spawnWalker();
             else if (walkers.length > walkerGoal) removeWalker(walkers[0]);
@@ -1330,7 +1491,7 @@
 
         // L'outil passe avant l'identification quand il peut agir sur la case d'eau
         function toolLeavesKoi(cell) {
-            if (!editing) return true;
+            if (!editing || breeding) return true;
             if (!cell || !isWater(cell.gx, cell.gz) || currentTool === 'erase') return false;
             return currentTool !== 'bridge' || buildProblem(cell.gx, cell.gz, 'bridge') !== null;
         }
@@ -1345,7 +1506,7 @@
 
         renderer.domElement.addEventListener('pointermove', (e) => {
             if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > TAP_SLOP) pressed = null;
-            if (!editing) return;
+            if (!editing || breeding) return;
             if (e.pointerType === 'touch') {
                 if (touchStart && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > TAP_SLOP) {
                     const { cell } = touchStart;
@@ -1388,7 +1549,7 @@
             // Un deuxième doigt n'est pas « primaire » : le geste concerne alors la caméra
             const koi = e.isPrimary && toolLeavesKoi(cell) ? koiUnder(e) : null;
             if (koi) pressed = { x: e.clientX, y: e.clientY, koi };
-            if (!editing) return;
+            if (!editing || breeding) return; // pendant un croisement, les outils sont suspendus
             if (e.pointerType === 'touch') {
                 if (e.isPrimary) fingers.clear();
                 fingers.add(e.pointerId);
@@ -1404,7 +1565,7 @@
         function endPointer(e) {
             const koi = e.type === 'pointerup' && pressed && kois.includes(pressed.koi) ? pressed.koi : null;
             pressed = null;
-            if (koi) identifyKoi(koi);
+            if (koi) selectKoi(koi);
             if (e.pointerType === 'touch') {
                 fingers.delete(e.pointerId);
                 if (touchStart && !koi && e.type === 'pointerup') useTool(touchStart.cell);
@@ -1421,6 +1582,7 @@
 
         // Passe du mode lecture au mode édition, et inversement
         function setEditing(on) {
+            if (breeding) stopBreeding();
             editing = on && !readOnly;
             document.body.classList.toggle('editing', editing);
             document.getElementById('edit').innerText = editing ? '✅ Terminer' : '✏️ Modifier';
@@ -1495,7 +1657,7 @@
             if (readOnly) return;
             const varieties = [...kois.map(koi => koi.variety), ...awaitedVarieties].map(variety => variety.name);
             try {
-                localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties }));
+                localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties, discovered: [...discovered] }));
             } catch (err) {
                 console.warn('Sauvegarde impossible :', err);
             }
@@ -1514,6 +1676,10 @@
                 // Absent des sauvegardes plus anciennes : les variétés sont alors tirées au hasard
                 if (Array.isArray(save.kois)) {
                     awaitedVarieties.push(...save.kois.map(name => KOI_VARIETIES.find(v => v.name === name)).filter(Boolean));
+                }
+                for (const { name, parents } of KOI_VARIETIES) {
+                    const found = Array.isArray(save.discovered) && save.discovered.includes(name);
+                    if (parents && (found || awaitedVarieties.some(v => v.name === name))) discovered.add(name);
                 }
                 placeTiles(save.tiles);
                 return true;
