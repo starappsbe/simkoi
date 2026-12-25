@@ -120,9 +120,50 @@
             .touch-only { display: block; }
             .mouse-only { display: none; }
         }
-        @media (max-width: 760px) {
-            #controls-hint { display: none; }
-            #message { top: 245px; width: max-content; max-width: calc(100vw - 70px); box-sizing: border-box; text-align: center; }
+        /* Téléphone, en portrait ou en paysage : panneaux compacts */
+        @media (max-width: 760px), (max-height: 500px) {
+            #controls-hint, #ui h1, .wide { display: none; }
+            #ui {
+                top: 8px;
+                left: 8px;
+                right: 8px;
+                padding: 6px 10px;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px 14px;
+            }
+            .stat { flex: 1 1 28%; justify-content: center; margin: 0; gap: 5px; white-space: nowrap; }
+            #ui button { flex: 1 1 calc(50% - 7px); box-sizing: border-box; width: auto; min-height: 40px; margin: 0; white-space: nowrap; }
+            body.read-only #shared-banner {
+                display: flex;
+                flex: 1 1 280px;
+                align-items: center;
+                gap: 10px;
+                margin: 0;
+                font-size: 12px;
+            }
+            #toolbar {
+                bottom: 8px;
+                display: grid;
+                grid-template-columns: repeat(5, 1fr);
+                gap: 4px;
+                box-sizing: border-box;
+                width: calc(100vw - 16px);
+                max-width: none;
+                padding: 5px;
+            }
+            #toolbar button { min-width: 0; min-height: 48px; padding: 2px 0; font-size: 10px; line-height: 1.25; }
+            #toolbar .icon { display: block; font-size: 16px; }
+            #toolbar small { font-size: 10px; }
+            #message { top: 98px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; text-align: center; }
+        }
+        @media (min-width: 560px) and (max-width: 760px), (min-width: 560px) and (max-height: 500px) {
+            .stat { flex: none; }
+            #ui button { flex: 1; }
+            #toolbar { grid-template-columns: repeat(9, 1fr); }
+            #message { top: 64px; }
         }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -132,9 +173,9 @@
 
     <div id="ui" class="panel">
         <h1>🎏 SimKoi</h1>
-        <div class="stat"><span>💴 Budget :</span> <strong id="budget"></strong></div>
-        <div class="stat"><span>👘 Visiteurs :</span> <strong id="visitors"></strong></div>
-        <div class="stat"><span>🐟 Koi :</span> <strong id="koi"></strong></div>
+        <div class="stat"><span>💴 <span class="wide">Budget :</span></span> <strong id="budget"></strong></div>
+        <div class="stat"><span>👘 <span class="wide">Visiteurs :</span></span> <strong id="visitors"></strong></div>
+        <div class="stat"><span>🐟 <span class="wide">Koi :</span></span> <strong id="koi"></strong></div>
         <button id="share" class="owner-only" onclick="shareGarden()">🔗 Partager</button>
         <button class="owner-only" onclick="newGarden()">🔄 Nouveau jardin</button>
         <div id="shared-banner">
@@ -1074,7 +1115,8 @@
         // --- INTERFACE & OUTILS ---
         function addTool(tool, label, cost) {
             const button = document.createElement('button');
-            button.innerHTML = `${label}<small>${cost} ¥</small>`;
+            const [icon, ...words] = label.split(' ');
+            button.innerHTML = `<span class="icon">${icon}</span> ${words.join(' ')}<small>${cost} ¥</small>`;
             button.classList.toggle('active', tool === currentTool);
             button.addEventListener('click', () => {
                 currentTool = tool;
@@ -1286,7 +1328,7 @@
 
         if (!loadSharedGarden() && !loadGarden()) initStarterGarden();
         // Sur téléphone, l'aide n'a pas la place de rester affichée
-        if (matchMedia('(pointer: coarse) and (max-width: 760px)').matches) {
+        if (matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)').matches) {
             showMessage(readOnly ? 'Glissez pour tourner, pincez pour zoomer.' : 'Un doigt pour aménager, deux doigts pour tourner et zoomer.', 6000);
         }
         animate();
