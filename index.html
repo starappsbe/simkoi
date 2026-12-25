@@ -953,8 +953,9 @@
         const koiMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const KOI_LENGTH = 1.4;
 
-        function koiMesh() {
-            const variety = pick(KOI_VARIETIES);
+        const awaitedVarieties = []; // variétés du jardin sauvegardé, pour les koi pas encore revenus
+
+        function koiMesh(variety) {
             const base = new THREE.Color(variety.base);
             const spots = variety.spots.length === 0 ? [] : Array.from({ length: 7 }, () => ({
                 s: 0.08 + Math.random() * 0.75, a: Math.random() * Math.PI, r: variety.amount * (0.15 + Math.random() * 0.2),
@@ -1010,7 +1011,7 @@
             if (!options.length) return;
             // a -> b : segment d'où il part ; c, d : points suivants ; t : avancée sur la courbe
             const koi = {
-                ...koiMesh(), a, b: pick(options), c: null, d: null, t: 0,
+                ...koiMesh(awaitedVarieties.shift() || pick(KOI_VARIETIES)), a, b: pick(options), c: null, d: null, t: 0,
                 cruise: 0.7 + Math.random() * 0.7, speed: 0, phase: Math.random() * 6, waiting: 0, turning: 0,
                 size: 0.95 + Math.random() * 0.2, growth: 0
             };
@@ -1271,17 +1272,21 @@
         window.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleVarieties(false); });
 
         // --- POPULATION ---
-        // Un koi pour deux cases d'eau, un promeneur pour six visiteurs
+        // Un koi pour deux cases d'eau, un promeneur pour six visiteurs.
+        // Renvoie true si le nombre de koi a changé.
         function populate() {
+            const before = kois.length;
             const water = grid.flat().filter(type => type === 'river' || type === 'bridge').length;
             const koiGoal = Math.min(MAX_KOI, Math.ceil(water / 2));
             const walkerGoal = water ? Math.min(MAX_WALKERS, water * 2, Math.ceil(visitors / 6)) : 0;
             if (kois.length < koiGoal) spawnKoi();
             else if (kois.length > koiGoal) removeKoi(kois[0]);
+            if (kois.length >= koiGoal) awaitedVarieties.length = 0;
             if (walkers.length < walkerGoal) spawnWalker();
             else if (walkers.length > walkerGoal) removeWalker(walkers[0]);
             document.getElementById('koi').innerText = kois.length;
             updateVarieties();
+            return kois.length !== before;
         }
 
         // --- PÉTALES AU VENT ---
@@ -1488,8 +1493,9 @@
 
         function saveGarden() {
             if (readOnly) return;
+            const varieties = [...kois.map(koi => koi.variety), ...awaitedVarieties].map(variety => variety.name);
             try {
-                localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, budget, tiles: listTiles() }));
+                localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties }));
             } catch (err) {
                 console.warn('Sauvegarde impossible :', err);
             }
@@ -1505,6 +1511,10 @@
                     && TILE_TYPES.includes(t[2]) && Number.isInteger(t[3]));
                 if (!valid) return false;
                 budget = save.budget;
+                // Absent des sauvegardes plus anciennes : les variétés sont alors tirées au hasard
+                if (Array.isArray(save.kois)) {
+                    awaitedVarieties.push(...save.kois.map(name => KOI_VARIETIES.find(v => v.name === name)).filter(Boolean));
+                }
                 placeTiles(save.tiles);
                 return true;
             } catch (err) {
@@ -1633,7 +1643,7 @@
                 saveGarden();
             }
         }, 5000);
-        setInterval(populate, 400);
+        setInterval(() => { if (populate()) saveGarden(); }, 400);
 
         // --- BOUCLE D'ANIMATION ---
         function update(dt) {
@@ -1660,6 +1670,7 @@
         });
 
         if (!loadSharedGarden() && !loadGarden()) initStarterGarden();
+        saveGarden(); // retient les variétés de koi tirées à l'ouverture
         // Sur téléphone, l'aide n'a pas la place de rester affichée
         if (matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)').matches) {
             showMessage("Glissez pour tourner, pincez pour zoomer. Touchez un koi pour l'identifier.", 6000);
