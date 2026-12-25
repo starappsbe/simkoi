@@ -39,6 +39,7 @@
             gap: 20px;
         }
         #ui button {
+            display: block;
             width: 100%;
             margin-top: 8px;
             padding: 6px 10px;
@@ -47,7 +48,9 @@
         #shared-banner {
             display: none;
         }
-        body.read-only .owner-only {
+        body.read-only .owner-only,
+        body:not(.editing) .edit-only,
+        body.editing .view-only {
             display: none !important;
         }
         body.read-only #shared-banner {
@@ -144,7 +147,7 @@
         }
         /* Téléphone, en portrait ou en paysage : panneaux compacts */
         @media (max-width: 760px), (max-height: 500px) {
-            #controls-hint, #ui h1, .wide { display: none; }
+            #controls-hint, #ui h1, .wide, body.editing #share { display: none; }
             #ui {
                 top: 8px;
                 left: 8px;
@@ -200,7 +203,8 @@
         <div class="stat wide"><span>🪙 Offrandes :</span> <strong id="income"></strong></div>
         <div class="stat"><span>🐟 <span class="wide">Koi :</span></span> <strong id="koi"></strong></div>
         <button id="share" class="owner-only" onclick="shareGarden()">🔗 Partager</button>
-        <button class="owner-only" onclick="newGarden()">🔄 Nouveau jardin</button>
+        <button class="edit-only" onclick="newGarden()">🔄 Nouveau jardin</button>
+        <button id="edit" class="owner-only" onclick="setEditing(!editing)">✏️ Modifier</button>
         <div id="shared-banner">
             👁️ Jardin partagé, en lecture seule
             <button onclick="leaveSharedGarden()">🌸 Retrouver mon jardin</button>
@@ -210,14 +214,15 @@
     <div id="controls-hint" class="panel">
         <strong>Contrôles :</strong><br>
         <div class="touch-only">
-            <span class="owner-only">• Toucher : Aménager / Effacer<br>
+            <span class="edit-only">• Toucher : Aménager / Effacer<br>
             • Glisser un doigt : Tracer un cours d'eau<br></span>
             • Toucher un koi : L'identifier<br>
-            • Glisser deux doigts : Tourner la caméra<br>
+            <span class="view-only">• Glisser un doigt : Tourner la caméra<br></span>
+            <span class="edit-only">• Glisser deux doigts : Tourner la caméra<br></span>
             • Pincer : Zoomer / Dézoomer
         </div>
         <div class="mouse-only">
-        <span class="owner-only">• Clic gauche : Aménager / Effacer<br>
+        <span class="edit-only">• Clic gauche : Aménager / Effacer<br>
         • Clic gauche + Glisser : Tracer un cours d'eau<br></span>
         • Clic sur un koi : L'identifier<br>
         • Clic droit + Glisser : Tourner la caméra<br>
@@ -227,7 +232,7 @@
 
     <div id="koi-label" class="panel" role="status"></div>
     <div id="message" class="panel" role="status"></div>
-    <div id="toolbar" class="panel owner-only"></div>
+    <div id="toolbar" class="panel edit-only"></div>
 
     <script>
         // --- PARAMÈTRES DU JEU ---
@@ -257,6 +262,7 @@
         let visitors = 0;
         let currentTool = 'river';
         let readOnly = false; // vrai quand on regarde un jardin partagé
+        let editing = false;  // le jeu s'ouvre en mode lecture ; jamais vrai dans un jardin partagé
 
         const makeGrid = () => Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
         const grid = makeGrid();
@@ -285,8 +291,8 @@
         controls.enableDamping = true;
         // Clic gauche réservé à l'aménagement, clic droit pour tourner la caméra
         controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-        // Un doigt réservé à l'aménagement, deux doigts pour tourner la caméra et zoomer
-        controls.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
+        // En mode lecture, un doigt suffit pour tourner ; setEditing le réserve à l'aménagement
+        controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
         renderer.domElement.style.touchAction = 'none';
         controls.maxPolarAngle = Math.PI / 2 - 0.05;
         controls.minDistance = 8;
@@ -1226,7 +1232,7 @@
 
         // L'outil passe avant l'identification quand il peut agir sur la case d'eau
         function toolLeavesKoi(cell) {
-            if (readOnly) return true;
+            if (!editing) return true;
             if (!cell || !isWater(cell.gx, cell.gz) || currentTool === 'erase') return false;
             return currentTool !== 'bridge' || buildProblem(cell.gx, cell.gz, 'bridge') !== null;
         }
@@ -1241,7 +1247,7 @@
 
         renderer.domElement.addEventListener('pointermove', (e) => {
             if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > TAP_SLOP) pressed = null;
-            if (readOnly) return;
+            if (!editing) return;
             if (e.pointerType === 'touch') {
                 if (touchStart && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > TAP_SLOP) {
                     const { cell } = touchStart;
@@ -1284,7 +1290,7 @@
             // Un deuxième doigt n'est pas « primaire » : le geste concerne alors la caméra
             const koi = e.isPrimary && toolLeavesKoi(cell) ? koiUnder(e) : null;
             if (koi) pressed = { x: e.clientX, y: e.clientY, koi };
-            if (readOnly) return;
+            if (!editing) return;
             if (e.pointerType === 'touch') {
                 if (e.isPrimary) fingers.clear();
                 fingers.add(e.pointerId);
@@ -1313,6 +1319,19 @@
         window.addEventListener('pointercancel', endPointer);
 
         // --- INTERFACE & OUTILS ---
+        const COARSE = matchMedia('(pointer: coarse)');
+
+        // Passe du mode lecture au mode édition, et inversement
+        function setEditing(on) {
+            editing = on && !readOnly;
+            document.body.classList.toggle('editing', editing);
+            document.getElementById('edit').innerText = editing ? '✅ Terminer' : '✏️ Modifier';
+            controls.touches.ONE = editing ? -1 : THREE.TOUCH.ROTATE;
+            drawing = touchStart = pressed = null;
+            cursor.visible = false;
+            if (editing && COARSE.matches) showMessage('Un doigt pour aménager, deux doigts pour tourner et zoomer.', 5000);
+        }
+
         function addTool(tool, label, cost) {
             const button = document.createElement('button');
             const [icon, ...words] = label.split(' ');
@@ -1470,7 +1489,6 @@
                 return false;
             }
             readOnly = true;
-            controls.touches.ONE = THREE.TOUCH.ROTATE; // rien à aménager : un doigt suffit pour tourner
             document.body.classList.add('read-only');
             budget = garden.budget;
             placeTiles(garden.tiles);
@@ -1551,8 +1569,7 @@
         if (!loadSharedGarden() && !loadGarden()) initStarterGarden();
         // Sur téléphone, l'aide n'a pas la place de rester affichée
         if (matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)').matches) {
-            showMessage((readOnly ? 'Glissez pour tourner, pincez pour zoomer.' : 'Un doigt pour aménager, deux doigts pour tourner et zoomer.')
-                + ' Touchez un koi pour l\'identifier.', 6000);
+            showMessage("Glissez pour tourner, pincez pour zoomer. Touchez un koi pour l'identifier.", 6000);
         }
         animate();
     </script>

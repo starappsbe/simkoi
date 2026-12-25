@@ -8,7 +8,7 @@ SimKoi est dérivé de [Mini SimCity 3D](https://github.com/starappsbe/simcity) 
 
 ## Comment jouer
 
-Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 cases. Choisissez un outil en bas de l'écran, puis cliquez sur une case.
+Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 cases. Le jeu s'ouvre en mode lecture : vous observez le jardin et identifiez les koi, sans risque de le modifier. Appuyez sur **✏️ Modifier** pour passer en mode édition, choisissez un outil en bas de l'écran, puis cliquez sur une case. **✅ Terminer** revient au mode lecture.
 
 | Outil | Coût | Effet |
 | --- | --- | --- |
@@ -26,30 +26,30 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 - Des cases d'eau côte à côte forment un étang.
 - Des jardins zen côte à côte se rejoignent en un seul grand jardin.
 - Il y a environ un koi pour deux cases d'eau, jusqu'à 32.
-- Cliquez sur un koi, ou touchez-le, pour connaître sa variété : kohaku, sanke, showa, yamabuki ogon, benigoi, tancho ou asagi. L'outil sélectionné passe d'abord : Effacer agit toujours, et Pont là où un pont est possible.
+- Cliquez sur un koi, ou touchez-le, pour connaître sa variété : kohaku, sanke, showa, yamabuki ogon, benigoi, tancho ou asagi. En mode édition, l'outil sélectionné passe d'abord : Effacer agit toujours, et Pont là où un pont est possible.
 - Plus il y a de visiteurs, plus il y a de promeneurs. Ils ne traversent l'eau que par les ponts.
 - Toutes les 5 secondes, les visiteurs laissent 0,50 ¥ chacun en offrande.
 - Chaque sorte de décor différente à deux cases ou moins d'une maison de thé ou d'une pagode augmente ses offrandes de 20 %. Avec les cinq sortes, elles doublent ; répéter le même décor n'ajoute rien.
 
 ### Contrôles
 
-- **Clic gauche** : aménager ou effacer
-- **Clic gauche + glisser** : tracer un cours d'eau
+- **Clic gauche** : aménager ou effacer (mode édition)
+- **Clic gauche + glisser** : tracer un cours d'eau (mode édition)
 - **Clic sur un koi** : l'identifier
 - **Clic droit + glisser** : tourner la caméra
 - **Molette** : zoomer ou dézoomer
 
 Sur écran tactile :
 
-- **Toucher** : aménager ou effacer
-- **Glisser un doigt** : tracer un cours d'eau
+- **Toucher** : aménager ou effacer (mode édition)
+- **Glisser un doigt** : tourner la caméra, ou tracer un cours d'eau en mode édition
 - **Toucher un koi** : l'identifier
 - **Glisser deux doigts** : tourner la caméra
 - **Pincer** : zoomer ou dézoomer
 
 ### Sauvegarde
 
-Le jardin est sauvegardé automatiquement dans votre navigateur. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin** permet de recommencer.
+Le jardin est sauvegardé automatiquement dans votre navigateur. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
 
 ### Partage
 
