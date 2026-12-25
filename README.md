@@ -2,6 +2,8 @@
 
 Un petit jeu d'aménagement de jardin japonais en 3D, à jouer dans le navigateur. Tracez des cours d'eau, et les koi viendront y nager.
 
+**[▶ Jouer en ligne](https://starappsbe.github.io/simkoi/)**
+
 SimKoi est dérivé de [Mini SimCity 3D](https://github.com/starappsbe/simcity) : les routes sont devenues des cours d'eau, et les voitures des koi.
 
 ## Comment jouer
