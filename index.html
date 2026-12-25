@@ -1369,7 +1369,7 @@
         window.addEventListener('hashchange', () => location.reload());
 
         // --- JARDIN DE DÉPART ---
-        // ~ eau, = pont, s cerisiers, b bambous, z jardin zen, t torii, m maison de thé, P pagode
+        // ~ eau, = pont, s cerisiers, b bambous, z jardin zen, t torii, m maison de thé, P pagode, o bonzaï
         function initStarterGarden() {
             const map = [
                 '.........~......',
@@ -1382,14 +1382,14 @@
                 '.bbs~~=~~~~s.z..',
                 '.b.z..s.~~~.....',
                 '.....m.s..~s.bb.',
-                '...P......=.m.b.',
+                '...P....o.=.m.b.',
                 '..s..s.b.s~~~=~~',
                 '......bb...s..s.',
                 '....t.......z...',
                 '..s...s.........',
                 '................'
             ];
-            const legend = { '~': 'river', '=': 'bridge', s: 'sakura', b: 'bamboo', z: 'zen', t: 'torii', m: 'teahouse', P: 'pagoda' };
+            const legend = { '~': 'river', '=': 'bridge', s: 'sakura', b: 'bamboo', z: 'zen', t: 'torii', m: 'teahouse', P: 'pagoda', o: 'bonsai' };
             const tiles = [];
             map.forEach((row, gz) => [...row].forEach((symbol, gx) => {
                 if (legend[symbol]) tiles.push([gx, gz, legend[symbol], Math.floor(Math.random() * 2 ** 31)]);
