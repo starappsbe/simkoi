@@ -115,6 +115,23 @@
         #message.visible {
             opacity: 1;
         }
+        #koi-label {
+            top: 0;
+            left: 0;
+            display: none;
+            width: max-content;
+            max-width: calc(100vw - 40px);
+            box-sizing: border-box;
+            padding: 6px 12px;
+            font-size: 12px;
+            text-align: center;
+            pointer-events: none;
+        }
+        #koi-label strong {
+            display: block;
+            font-size: 14px;
+            color: #ffb7c5;
+        }
         .touch-only { display: none; }
         @media (pointer: coarse) {
             .touch-only { display: block; }
@@ -195,17 +212,20 @@
         <div class="touch-only">
             <span class="owner-only">• Toucher : Aménager / Effacer<br>
             • Glisser un doigt : Tracer un cours d'eau<br></span>
+            • Toucher un koi : L'identifier<br>
             • Glisser deux doigts : Tourner la caméra<br>
             • Pincer : Zoomer / Dézoomer
         </div>
         <div class="mouse-only">
         <span class="owner-only">• Clic gauche : Aménager / Effacer<br>
         • Clic gauche + Glisser : Tracer un cours d'eau<br></span>
+        • Clic sur un koi : L'identifier<br>
         • Clic droit + Glisser : Tourner la caméra<br>
         • Molette : Zoomer / Dézoomer
         </div>
     </div>
 
+    <div id="koi-label" class="panel" role="status"></div>
     <div id="message" class="panel" role="status"></div>
     <div id="toolbar" class="panel owner-only"></div>
 
@@ -855,15 +875,15 @@
             return options.length ? pick(options) : null;
         }
 
-        // Variétés : couleur de base, couleurs des taches, part de taches
+        // Variétés : nom et description affichés au joueur, couleur de base, couleurs des taches, part de taches
         const KOI_VARIETIES = [
-            { base: 0xfffaf0, spots: [0xe8401c], amount: 0.48 },            // kohaku
-            { base: 0xfffaf0, spots: [0xe8401c, 0x22222a], amount: 0.55 },  // sanke
-            { base: 0x2a2a30, spots: [0xe8401c, 0xfffaf0], amount: 0.6 },   // showa
-            { base: 0xffb22e, spots: [0xffcf6a], amount: 0.3 },             // yamabuki ogon
-            { base: 0xff6a1f, spots: [0xff8b3d], amount: 0.3 },             // benigoi
-            { base: 0xfffaf0, spots: [], amount: 0, crown: 0xe8281c },      // tancho
-            { base: 0x7d93a8, spots: [0xe8702c], amount: 0.35 }, // asagi
+            { name: 'Kohaku', description: 'Blanc à taches rouges', base: 0xfffaf0, spots: [0xe8401c], amount: 0.48 },
+            { name: 'Sanke', description: 'Blanc à taches rouges et noires', base: 0xfffaf0, spots: [0xe8401c, 0x22222a], amount: 0.55 },
+            { name: 'Showa', description: 'Noir à taches rouges et blanches', base: 0x2a2a30, spots: [0xe8401c, 0xfffaf0], amount: 0.6 },
+            { name: 'Yamabuki ogon', description: 'Jaune doré', base: 0xffb22e, spots: [0xffcf6a], amount: 0.3 },
+            { name: 'Benigoi', description: 'Rouge orangé uni', base: 0xff6a1f, spots: [0xff8b3d], amount: 0.3 },
+            { name: 'Tancho', description: 'Blanc, une tache rouge sur la tête', base: 0xfffaf0, spots: [], amount: 0, crown: 0xe8281c },
+            { name: 'Asagi', description: 'Gris-bleu à taches orange', base: 0x7d93a8, spots: [0xe8702c], amount: 0.35 }
         ];
         const koiMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const KOI_LENGTH = 1.4;
@@ -914,7 +934,7 @@
             const mesh = new THREE.Mesh(geometry, koiMaterial);
             mesh.castShadow = true;
             mesh.frustumCulled = false;
-            return { mesh, rest: Float32Array.from(positions) };
+            return { mesh, variety, rest: Float32Array.from(positions) };
         }
 
         function spawnKoi() {
@@ -941,6 +961,7 @@
             scene.remove(koi.mesh);
             koi.mesh.geometry.dispose();
             kois.splice(kois.indexOf(koi), 1);
+            if (koi === identified) identifyKoi(null);
         }
 
         // Retire les koi dont l'eau a disparu
@@ -1102,6 +1123,55 @@
             mesh.position.y = (onBridge ? bridgeHeight(fromMiddle) : BANK_TOP) + Math.abs(Math.sin(walker.phase)) * 0.03;
         }
 
+        // --- IDENTIFICATION DES KOI ---
+        const koiLabel = document.getElementById('koi-label');
+        const LABEL_SECONDS = 5;
+        let identified = null; // koi dont l'étiquette est affichée
+        let labelTime = 0;
+
+        function toScreen(point) {
+            point.project(camera);
+            return { x: (point.x + 1) / 2 * innerWidth, y: (1 - point.y) / 2 * innerHeight };
+        }
+
+        // Koi le plus proche du pointeur à l'écran ; un doigt est moins précis qu'une souris
+        function koiUnder(e) {
+            let closest = null, best = e.pointerType === 'touch' ? 26 : 12; // en pixels
+            for (const koi of kois) {
+                koi.mesh.updateMatrixWorld();
+                const head = toScreen(koi.mesh.localToWorld(new THREE.Vector3(0, 0, KOI_LENGTH / 2)));
+                const tail = toScreen(koi.mesh.localToWorld(new THREE.Vector3(0, 0, -KOI_LENGTH / 2)));
+                const dx = tail.x - head.x, dy = tail.y - head.y;
+                const along = ((e.clientX - head.x) * dx + (e.clientY - head.y) * dy) / (dx * dx + dy * dy || 1);
+                const f = Math.min(1, Math.max(0, along));
+                const distance = Math.hypot(e.clientX - head.x - f * dx, e.clientY - head.y - f * dy);
+                if (distance < best) [closest, best] = [koi, distance];
+            }
+            return closest;
+        }
+
+        // Affiche l'étiquette d'un koi, ou la masque avec null
+        function identifyKoi(koi) {
+            identified = koi;
+            labelTime = LABEL_SECONDS;
+            koiLabel.style.display = koi ? 'block' : 'none';
+            if (!koi) return;
+            const name = document.createElement('strong');
+            name.innerText = koi.variety.name;
+            koiLabel.replaceChildren(name, koi.variety.description);
+        }
+
+        // L'étiquette suit le koi, sans sortir de l'écran
+        function updateKoiLabel(dt) {
+            if (!identified) return;
+            if ((labelTime -= dt) <= 0) return identifyKoi(null);
+            const { x, y } = toScreen(identified.mesh.position.clone());
+            const width = koiLabel.offsetWidth, height = koiLabel.offsetHeight;
+            const left = Math.max(8, Math.min(innerWidth - width - 8, x - width / 2));
+            const top = Math.max(8, Math.min(innerHeight - height - 8, y - height - 24));
+            koiLabel.style.transform = `translate(${left}px, ${top}px)`;
+        }
+
         // --- POPULATION ---
         // Un koi pour deux cases d'eau, un promeneur pour six visiteurs
         function populate() {
@@ -1152,6 +1222,15 @@
         const fingers = new Set();
         let touchStart = null; // { x, y, cell } tant que le geste est indécis
 
+        let pressed = null; // { x, y, koi } : koi visé, tant que le geste reste un clic ou un toucher
+
+        // L'outil passe avant l'identification quand il peut agir sur la case d'eau
+        function toolLeavesKoi(cell) {
+            if (readOnly) return true;
+            if (!cell || !isWater(cell.gx, cell.gz) || currentTool === 'erase') return false;
+            return currentTool !== 'bridge' || buildProblem(cell.gx, cell.gz, 'bridge') !== null;
+        }
+
         function cellUnder(e) {
             raycaster.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
             const point = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
@@ -1161,6 +1240,7 @@
         }
 
         renderer.domElement.addEventListener('pointermove', (e) => {
+            if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > TAP_SLOP) pressed = null;
             if (readOnly) return;
             if (e.pointerType === 'touch') {
                 if (touchStart && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > TAP_SLOP) {
@@ -1198,8 +1278,13 @@
         }
 
         renderer.domElement.addEventListener('pointerdown', (e) => {
-            if (readOnly || e.button !== 0) return;
+            pressed = null;
+            if (e.button !== 0) return;
             const cell = cellUnder(e);
+            // Un deuxième doigt n'est pas « primaire » : le geste concerne alors la caméra
+            const koi = e.isPrimary && toolLeavesKoi(cell) ? koiUnder(e) : null;
+            if (koi) pressed = { x: e.clientX, y: e.clientY, koi };
+            if (readOnly) return;
             if (e.pointerType === 'touch') {
                 if (e.isPrimary) fingers.clear();
                 fingers.add(e.pointerId);
@@ -1208,13 +1293,17 @@
                 touchStart = fingers.size === 1 && cell ? { x: e.clientX, y: e.clientY, cell } : null;
                 return;
             }
-            if (cell) useTool(cell);
+            // Avec l'outil Cours d'eau, on peut encore tracer à partir de l'eau où nage le koi
+            if (cell && (!koi || currentTool === 'river')) useTool(cell);
         });
 
         function endPointer(e) {
+            const koi = e.type === 'pointerup' && pressed && kois.includes(pressed.koi) ? pressed.koi : null;
+            pressed = null;
+            if (koi) identifyKoi(koi);
             if (e.pointerType === 'touch') {
                 fingers.delete(e.pointerId);
-                if (touchStart && e.type === 'pointerup') useTool(touchStart.cell);
+                if (touchStart && !koi && e.type === 'pointerup') useTool(touchStart.cell);
                 touchStart = null;
                 cursor.visible = false;
             }
@@ -1446,8 +1535,10 @@
         const clock = new THREE.Clock();
         function animate() {
             requestAnimationFrame(animate);
-            update(Math.min(clock.getDelta(), 0.05));
+            const dt = Math.min(clock.getDelta(), 0.05);
+            update(dt);
             controls.update();
+            updateKoiLabel(dt);
             renderer.render(scene, camera);
         }
 
@@ -1460,7 +1551,8 @@
         if (!loadSharedGarden() && !loadGarden()) initStarterGarden();
         // Sur téléphone, l'aide n'a pas la place de rester affichée
         if (matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)').matches) {
-            showMessage(readOnly ? 'Glissez pour tourner, pincez pour zoomer.' : 'Un doigt pour aménager, deux doigts pour tourner et zoomer.', 6000);
+            showMessage((readOnly ? 'Glissez pour tourner, pincez pour zoomer.' : 'Un doigt pour aménager, deux doigts pour tourner et zoomer.')
+                + ' Touchez un koi pour l\'identifier.', 6000);
         }
         animate();
     </script>

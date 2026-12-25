@@ -26,6 +26,7 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 - Des cases d'eau côte à côte forment un étang.
 - Des jardins zen côte à côte se rejoignent en un seul grand jardin.
 - Il y a environ un koi pour deux cases d'eau, jusqu'à 32.
+- Cliquez sur un koi, ou touchez-le, pour connaître sa variété : kohaku, sanke, showa, yamabuki ogon, benigoi, tancho ou asagi. L'outil sélectionné passe d'abord : Effacer agit toujours, et Pont là où un pont est possible.
 - Plus il y a de visiteurs, plus il y a de promeneurs. Ils ne traversent l'eau que par les ponts.
 - Toutes les 5 secondes, les visiteurs laissent 0,50 ¥ chacun en offrande.
 - Chaque sorte de décor différente à deux cases ou moins d'une maison de thé ou d'une pagode augmente ses offrandes de 20 %. Avec les cinq sortes, elles doublent ; répéter le même décor n'ajoute rien.
@@ -34,6 +35,7 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 
 - **Clic gauche** : aménager ou effacer
 - **Clic gauche + glisser** : tracer un cours d'eau
+- **Clic sur un koi** : l'identifier
 - **Clic droit + glisser** : tourner la caméra
 - **Molette** : zoomer ou dézoomer
 
@@ -41,6 +43,7 @@ Sur écran tactile :
 
 - **Toucher** : aménager ou effacer
 - **Glisser un doigt** : tracer un cours d'eau
+- **Toucher un koi** : l'identifier
 - **Glisser deux doigts** : tourner la caméra
 - **Pincer** : zoomer ou dézoomer
 
