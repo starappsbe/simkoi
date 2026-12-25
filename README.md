@@ -32,6 +32,13 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 - **Clic droit + glisser** : tourner la caméra
 - **Molette** : zoomer ou dézoomer
 
+Sur écran tactile :
+
+- **Toucher** : aménager ou effacer
+- **Glisser un doigt** : tracer un cours d'eau
+- **Glisser deux doigts** : tourner la caméra
+- **Pincer** : zoomer ou dézoomer
+
 ### Sauvegarde
 
 Le jardin est sauvegardé automatiquement dans votre navigateur. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin** permet de recommencer.

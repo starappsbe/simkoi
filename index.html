@@ -115,9 +115,14 @@
         #message.visible {
             opacity: 1;
         }
+        .touch-only { display: none; }
+        @media (pointer: coarse) {
+            .touch-only { display: block; }
+            .mouse-only { display: none; }
+        }
         @media (max-width: 760px) {
             #controls-hint { display: none; }
-            #message { top: 220px; }
+            #message { top: 245px; width: max-content; max-width: calc(100vw - 70px); box-sizing: border-box; text-align: center; }
         }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -140,10 +145,18 @@
 
     <div id="controls-hint" class="panel">
         <strong>Contrôles :</strong><br>
+        <div class="touch-only">
+            <span class="owner-only">• Toucher : Aménager / Effacer<br>
+            • Glisser un doigt : Tracer un cours d'eau<br></span>
+            • Glisser deux doigts : Tourner la caméra<br>
+            • Pincer : Zoomer / Dézoomer
+        </div>
+        <div class="mouse-only">
         <span class="owner-only">• Clic gauche : Aménager / Effacer<br>
         • Clic gauche + Glisser : Tracer un cours d'eau<br></span>
         • Clic droit + Glisser : Tourner la caméra<br>
         • Molette : Zoomer / Dézoomer
+        </div>
     </div>
 
     <div id="message" class="panel" role="status"></div>
@@ -200,6 +213,9 @@
         controls.enableDamping = true;
         // Clic gauche réservé à l'aménagement, clic droit pour tourner la caméra
         controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+        // Un doigt réservé à l'aménagement, deux doigts pour tourner la caméra et zoomer
+        controls.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
+        renderer.domElement.style.touchAction = 'none';
         controls.maxPolarAngle = Math.PI / 2 - 0.05;
         controls.minDistance = 8;
         controls.maxDistance = 130;
@@ -979,6 +995,10 @@
         const raycaster = new THREE.Raycaster();
         const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
         let drawing = null; // dernière case tracée pendant un glisser
+        // Au doigt, on attend de savoir si le geste est un toucher, un tracé ou un pincement avant d'aménager
+        const TAP_SLOP = 12; // tremblement toléré, en pixels
+        const fingers = new Set();
+        let touchStart = null; // { x, y, cell } tant que le geste est indécis
 
         function cellUnder(e) {
             raycaster.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
@@ -990,6 +1010,14 @@
 
         renderer.domElement.addEventListener('pointermove', (e) => {
             if (readOnly) return;
+            if (e.pointerType === 'touch') {
+                if (touchStart && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > TAP_SLOP) {
+                    const { cell } = touchStart;
+                    touchStart = null;
+                    if (currentTool === 'river') useTool(cell);
+                }
+                if (!drawing) return;
+            }
             const cell = cellUnder(e);
             cursor.visible = cell !== null;
             if (!cell) return;
@@ -1008,18 +1036,40 @@
             }
         });
 
-        renderer.domElement.addEventListener('pointerdown', (e) => {
-            if (readOnly || e.button !== 0) return;
-            const cell = cellUnder(e);
-            if (!cell) return;
+        function useTool(cell) {
             if (currentTool === 'erase') return eraseTile(cell.gx, cell.gz);
             if (currentTool === 'river') {
                 drawing = { ...cell };
                 if (isWater(cell.gx, cell.gz)) return; // prolonger un cours d'eau existant
             }
             buildTile(cell.gx, cell.gz, currentTool);
+        }
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            if (readOnly || e.button !== 0) return;
+            const cell = cellUnder(e);
+            if (e.pointerType === 'touch') {
+                if (e.isPrimary) fingers.clear();
+                fingers.add(e.pointerId);
+                // Un deuxième doigt : c'est la caméra qu'on déplace
+                drawing = null;
+                touchStart = fingers.size === 1 && cell ? { x: e.clientX, y: e.clientY, cell } : null;
+                return;
+            }
+            if (cell) useTool(cell);
         });
-        window.addEventListener('pointerup', () => { drawing = null; });
+
+        function endPointer(e) {
+            if (e.pointerType === 'touch') {
+                fingers.delete(e.pointerId);
+                if (touchStart && e.type === 'pointerup') useTool(touchStart.cell);
+                touchStart = null;
+                cursor.visible = false;
+            }
+            drawing = null;
+        }
+        window.addEventListener('pointerup', endPointer);
+        window.addEventListener('pointercancel', endPointer);
 
         // --- INTERFACE & OUTILS ---
         function addTool(tool, label, cost) {
@@ -1043,12 +1093,12 @@
         }
 
         let messageTimer;
-        function showMessage(text) {
+        function showMessage(text, duration = 2500) {
             const element = document.getElementById('message');
             element.innerText = text;
             element.classList.add('visible');
             clearTimeout(messageTimer);
-            messageTimer = setTimeout(() => element.classList.remove('visible'), 2500);
+            messageTimer = setTimeout(() => element.classList.remove('visible'), duration);
         }
 
         // --- SAUVEGARDE (dans le navigateur) ---
@@ -1158,6 +1208,7 @@
                 return false;
             }
             readOnly = true;
+            controls.touches.ONE = THREE.TOUCH.ROTATE; // rien à aménager : un doigt suffit pour tourner
             document.body.classList.add('read-only');
             budget = garden.budget;
             placeTiles(garden.tiles);
@@ -1234,6 +1285,10 @@
         });
 
         if (!loadSharedGarden() && !loadGarden()) initStarterGarden();
+        // Sur téléphone, l'aide n'a pas la place de rester affichée
+        if (matchMedia('(pointer: coarse) and (max-width: 760px)').matches) {
+            showMessage(readOnly ? 'Glissez pour tourner, pincez pour zoomer.' : 'Un doigt pour aménager, deux doigts pour tourner et zoomer.', 6000);
+        }
         animate();
     </script>
 </body>
