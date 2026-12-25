@@ -50,7 +50,7 @@ Sur écran tactile :
 
 ### Sauvegarde
 
-Le jardin est sauvegardé automatiquement dans votre navigateur. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
+Le jardin est sauvegardé automatiquement dans votre navigateur, avec les variétés de ses koi. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
 
 ### Partage
 
