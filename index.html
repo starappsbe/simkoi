@@ -120,6 +120,11 @@
             .touch-only { display: block; }
             .mouse-only { display: none; }
         }
+        /* Tablette : garder tous les outils sur une rangée */
+        @media (max-width: 1160px) {
+            #toolbar { gap: 5px; max-width: calc(100vw - 40px); }
+            #toolbar button { padding: 8px 6px; }
+        }
         /* Téléphone, en portrait ou en paysage : panneaux compacts */
         @media (max-width: 760px), (max-height: 500px) {
             #controls-hint, #ui h1, .wide { display: none; }
@@ -162,7 +167,7 @@
         @media (min-width: 560px) and (max-width: 760px), (min-width: 560px) and (max-height: 500px) {
             .stat { flex: none; }
             #ui button { flex: 1; }
-            #toolbar { grid-template-columns: repeat(9, 1fr); }
+            #toolbar { grid-template-columns: repeat(10, 1fr); }
             #message { top: 64px; }
         }
     </style>
@@ -218,7 +223,8 @@
             zen:      { label: '🪨 Jardin zen', cost: 120 },
             torii:    { label: '⛩️ Torii', cost: 150 },
             teahouse: { label: '🍵 Maison de thé', cost: 200, visitors: 10 },
-            pagoda:   { label: '🏯 Pagode', cost: 500, visitors: 50 }
+            pagoda:   { label: '🏯 Pagode', cost: 500, visitors: 50 },
+            bonsai:   { label: '🪴 Bonzaï', cost: 90 }
         };
         const TILE_TYPES = Object.keys(TILES);
 
@@ -602,6 +608,41 @@
                 }
                 parts.push(part(CYLINDER, 0xd4a73c, [0, y + 1, 0], [0.05, 1.5, 0.05]));
                 for (let i = 0; i < 4; i++) parts.push(part(CYLINDER, 0xd4a73c, [0, y + 0.8 + i * 0.22, 0], [0.17 - i * 0.03, 0.05, 0.17 - i * 0.03]));
+                return parts;
+            },
+            bonsai(random) {
+                const parts = [
+                    part(BOX, STONE, [0, 0.05, 0], [2.9, 0.1, 2.4]),
+                    // Table basse
+                    part(BOX, WOOD, [0, 0.55, 0], [2.4, 0.12, 1.7])
+                ];
+                for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(part(BOX, WOOD, [x * 1.02, 0.3, z * 0.68], [0.15, 0.42, 0.15]));
+                // Pot en céramique et mousse
+                const glaze = pick([0x35558a, 0x2f7d6b, 0x8c4a35], random);
+                parts.push(part(BOX, glaze, [0, 0.8, 0], [1.6, 0.36, 1.05]), part(BOX, glaze, [0, 0.98, 0], [1.76, 0.08, 1.2]));
+                parts.push(part(BLOB, 0x7d9a4e, [0, 1, 0], [0.76, 0.12, 0.5]));
+
+                // Une branche droite entre deux points
+                const limb = (from, to, radius) => {
+                    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), along = b.clone().sub(a);
+                    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.clone().normalize());
+                    const { x, y, z } = new THREE.Euler().setFromQuaternion(turn);
+                    parts.push(part(CYLINDER, 0x5f4433, a.add(b).multiplyScalar(0.5).toArray(), [radius, along.length() + radius * 0.6, radius], [x, y, z]));
+                };
+                // Pin, ou érable rouge plus rare ; le tronc serpente vers un côté ou l'autre
+                const leaves = random() < 0.7 ? [0x3f7a42, 0x4d8a48, 0x35693a] : [0xc8432d, 0xd9583a, 0xb03526];
+                const side = random() < 0.5 ? -1 : 1;
+                const trunk = [[-0.15, 1, 0], [0.2, 1.45, 0.08], [-0.12, 1.95, -0.05], [0.18, 2.45, 0.02]].map(([x, y, z]) => [x * side, y, z]);
+                for (let i = 0; i < 3; i++) limb(trunk[i], trunk[i + 1], 0.17 - i * 0.045);
+                // Plateaux de feuillage, de plus en plus petits vers la cime
+                [[1, 1.05, 1.6, 0.2, 0.62], [2, -0.95, 2.1, -0.1, 0.56], [1, 0.1, 1.75, -0.6, 0.42], [2, 0.65, 2.3, 0.3, 0.42], [3, 0.12, 2.62, 0, 0.55]].forEach(([joint, x, y, z, size]) => {
+                    const tip = [x * side, y + (random() - 0.5) * 0.12, z], width = size * (0.92 + random() * 0.2);
+                    limb(trunk[joint], tip, 0.055);
+                    for (const [dx, dz, scale] of [[0, 0, 1], [0.5, 0.22, 0.65], [-0.45, -0.25, 0.7]]) {
+                        parts.push(part(BLOB, pick(leaves, random), [tip[0] + dx * width, tip[1] + 0.08 + (1 - scale) * 0.08, tip[2] + dz * width],
+                            [width * scale, width * scale * 0.42, width * scale * 0.85], [0, random() * 3, 0]));
+                    }
+                });
                 return parts;
             }
         };

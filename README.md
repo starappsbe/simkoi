@@ -18,6 +18,7 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 | ⛩️ Torii | 150 ¥ | Décoratif |
 | 🍵 Maison de thé | 200 ¥ | +10 visiteurs |
 | 🏯 Pagode | 500 ¥ | +50 visiteurs |
+| 🪴 Bonzaï | 90 ¥ | Décoratif : pin, ou parfois érable rouge |
 | 🧹 Effacer | 20 ¥ | Libère la case, sans remboursement (effacer un pont laisse le cours d'eau) |
 
 - Des cases d'eau côte à côte forment un étang.
