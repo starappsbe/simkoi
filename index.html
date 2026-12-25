@@ -135,6 +135,53 @@
             font-size: 14px;
             color: #ffb7c5;
         }
+        #varieties {
+            display: none;
+            top: 15px;
+            right: 15px;
+            width: 290px;
+            max-height: calc(100vh - 30px);
+            box-sizing: border-box;
+            overflow-y: auto;
+            padding: 12px 16px;
+            background: rgba(43, 32, 38, 0.94);
+        }
+        body.show-varieties #varieties { display: block; }
+        body.show-varieties #controls-hint { display: none; }
+        #varieties header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        #varieties h2 {
+            margin: 0;
+            font-size: 15px;
+            color: #ffb7c5;
+        }
+        #varieties header button { min-width: 40px; min-height: 40px; padding: 0; }
+        #varieties-summary { font-size: 12px; }
+        #varieties ul {
+            margin: 6px 0 0 0;
+            padding: 0;
+            list-style: none;
+        }
+        #varieties li {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 4px 0;
+            font-size: 14px;
+        }
+        #varieties li.absent { opacity: 0.6; }
+        #varieties li > div { flex: 1; }
+        #varieties small { display: block; font-size: 12px; }
+        #varieties .swatch {
+            flex: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            box-shadow: 0 0 0 1px rgba(251, 243, 234, 0.5);
+        }
         .touch-only { display: none; }
         @media (pointer: coarse) {
             .touch-only { display: block; }
@@ -157,10 +204,10 @@
                 flex-wrap: wrap;
                 align-items: center;
                 justify-content: space-between;
-                gap: 6px 14px;
+                gap: 6px;
             }
             .stat { flex: 1 1 28%; justify-content: center; margin: 0; gap: 5px; white-space: nowrap; }
-            #ui button { flex: 1 1 calc(50% - 7px); box-sizing: border-box; width: auto; min-height: 40px; margin: 0; white-space: nowrap; }
+            #ui button { flex: 1 1 auto; box-sizing: border-box; width: auto; min-height: 40px; margin: 0; padding: 6px 4px; white-space: nowrap; }
             body.read-only #shared-banner {
                 display: flex;
                 flex: 1 1 280px;
@@ -182,13 +229,16 @@
             #toolbar button { min-width: 0; min-height: 48px; padding: 2px 0; font-size: 10px; line-height: 1.25; }
             #toolbar .icon { display: block; font-size: 16px; }
             #toolbar small { font-size: 10px; }
+            #varieties { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 116px); }
             #message { top: 98px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; text-align: center; }
+            body.read-only #message { top: 144px; }
         }
         @media (min-width: 560px) and (max-width: 760px), (min-width: 560px) and (max-height: 500px) {
             .stat { flex: none; }
             #ui button { flex: 1; }
             #toolbar { grid-template-columns: repeat(10, 1fr); }
             #message { top: 64px; }
+            body.read-only #message { top: 110px; }
         }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -202,6 +252,7 @@
         <div class="stat"><span>👘 <span class="wide">Visiteurs :</span></span> <strong id="visitors"></strong></div>
         <div class="stat wide"><span>🪙 Offrandes :</span> <strong id="income"></strong></div>
         <div class="stat"><span>🐟 <span class="wide">Koi :</span></span> <strong id="koi"></strong></div>
+        <button id="varieties-toggle" aria-controls="varieties" aria-expanded="false" onclick="toggleVarieties()">🎏 Variétés</button>
         <button id="share" class="owner-only" onclick="shareGarden()">🔗 Partager</button>
         <button class="edit-only" onclick="newGarden()">🔄 Nouveau jardin</button>
         <button id="edit" class="owner-only" onclick="setEditing(!editing)">✏️ Modifier</button>
@@ -233,6 +284,14 @@
     <div id="koi-label" class="panel" role="status"></div>
     <div id="message" class="panel" role="status"></div>
     <div id="toolbar" class="panel edit-only"></div>
+    <section id="varieties" class="panel" aria-labelledby="varieties-title">
+        <header>
+            <h2 id="varieties-title">🎏 Variétés de koi</h2>
+            <button aria-label="Fermer" onclick="toggleVarieties(false)">✕</button>
+        </header>
+        <div id="varieties-summary"></div>
+        <ul></ul>
+    </section>
 
     <script>
         // --- PARAMÈTRES DU JEU ---
@@ -1178,6 +1237,39 @@
             koiLabel.style.transform = `translate(${left}px, ${top}px)`;
         }
 
+        // --- VARIÉTÉS PRÉSENTES ---
+        const varietyRows = KOI_VARIETIES.map(variety => {
+            const css = (color) => '#' + color.toString(16).padStart(6, '0');
+            const row = document.createElement('li');
+            row.innerHTML = `<span class="swatch"></span><div>${variety.name}<small>${variety.description}</small></div><strong></strong>`;
+            // Pastille : la couleur de base et les taches de la variété
+            const [first, second = first] = variety.spots.map(css);
+            row.querySelector('.swatch').style.background = variety.crown
+                ? `radial-gradient(circle, ${css(variety.crown)} 32%, ${css(variety.base)} 36%)`
+                : `radial-gradient(circle at 30% 30%, ${first} 32%, transparent 36%),
+                   radial-gradient(circle at 75% 72%, ${second} 26%, transparent 30%), ${css(variety.base)}`;
+            document.querySelector('#varieties ul').appendChild(row);
+            return { variety, row, count: row.querySelector('strong') };
+        });
+
+        function updateVarieties() {
+            let present = 0;
+            for (const { variety, row, count } of varietyRows) {
+                const number = kois.filter(koi => koi.variety === variety).length;
+                if (number) present++;
+                count.innerText = number;
+                row.classList.toggle('absent', number === 0);
+            }
+            document.getElementById('varieties-summary').innerText =
+                `${kois.length} koi dans le jardin, ${present} variété${present > 1 ? 's' : ''} sur ${KOI_VARIETIES.length}`;
+        }
+
+        function toggleVarieties(open = !document.body.classList.contains('show-varieties')) {
+            document.body.classList.toggle('show-varieties', open);
+            document.getElementById('varieties-toggle').setAttribute('aria-expanded', open);
+        }
+        window.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleVarieties(false); });
+
         // --- POPULATION ---
         // Un koi pour deux cases d'eau, un promeneur pour six visiteurs
         function populate() {
@@ -1189,6 +1281,7 @@
             if (walkers.length < walkerGoal) spawnWalker();
             else if (walkers.length > walkerGoal) removeWalker(walkers[0]);
             document.getElementById('koi').innerText = kois.length;
+            updateVarieties();
         }
 
         // --- PÉTALES AU VENT ---
