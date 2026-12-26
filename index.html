@@ -1,0 +1,2253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SimKoi – jardin japonais 3D</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎏</text></svg>">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f3dfd8;
+            user-select: none;
+        }
+        .panel {
+            position: absolute;
+            background: rgba(43, 32, 38, 0.86);
+            color: #fbf3ea;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(60, 20, 30, 0.3);
+        }
+        #ui {
+            top: 15px;
+            left: 15px;
+            padding: 15px 20px;
+        }
+        #ui h1 {
+            margin: 0 0 10px 0;
+            font-size: 18px;
+            color: #ffb7c5;
+            letter-spacing: 1px;
+        }
+        .stat {
+            font-size: 15px;
+            margin: 5px 0;
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+        }
+        #ui button {
+            display: block;
+            width: 100%;
+            margin-top: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+        #shared-banner {
+            display: none;
+        }
+        body.read-only .owner-only,
+        body:not(.editing) .edit-only,
+        body.editing .view-only {
+            display: none !important;
+        }
+        body.read-only #shared-banner {
+            display: block;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #ffd9a0;
+        }
+        #toolbar {
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            width: max-content;
+            max-width: calc(100vw - 60px);
+            padding: 10px 12px;
+        }
+        button {
+            background: #57424b;
+            color: #fbf3ea;
+            border: 2px solid transparent;
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font: inherit;
+            font-weight: 600;
+            font-size: 13px;
+            transition: background 0.2s, border-color 0.2s;
+        }
+        button:hover {
+            background: #705662;
+        }
+        button:focus-visible {
+            outline: 2px solid #ffd9a0;
+            outline-offset: 2px;
+        }
+        button.active {
+            border-color: #ffb7c5;
+            background: #8c3346;
+        }
+        #toolbar small {
+            display: block;
+            font-weight: 400;
+        }
+        #controls-hint {
+            top: 15px;
+            right: 15px;
+            padding: 10px 15px;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        #message {
+            top: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 18px;
+            font-size: 14px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        #message.visible {
+            opacity: 1;
+        }
+        #koi-label {
+            top: 0;
+            left: 0;
+            display: none;
+            width: max-content;
+            max-width: calc(100vw - 40px);
+            box-sizing: border-box;
+            padding: 6px 12px;
+            font-size: 12px;
+            text-align: center;
+            pointer-events: none;
+        }
+        #koi-label strong {
+            display: block;
+            font-size: 14px;
+            color: #ffb7c5;
+        }
+        #varieties {
+            display: none;
+            top: 15px;
+            right: 15px;
+            width: 290px;
+            max-height: calc(100vh - 30px);
+            box-sizing: border-box;
+            overflow-y: auto;
+            padding: 12px 16px;
+            background: rgba(43, 32, 38, 0.94);
+        }
+        body.show-varieties #varieties { display: block; }
+        body.show-varieties #controls-hint { display: none; }
+        #varieties header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        #varieties h2 {
+            margin: 0;
+            font-size: 15px;
+            color: #ffb7c5;
+        }
+        #varieties header button { min-width: 40px; min-height: 40px; padding: 0; }
+        #varieties-summary { font-size: 12px; }
+        #varieties ul {
+            margin: 6px 0 0 0;
+            padding: 0;
+            list-style: none;
+        }
+        #varieties li {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 4px 0;
+            font-size: 14px;
+        }
+        #varieties li.absent { opacity: 0.6; }
+        #varieties li.unknown .swatch { filter: grayscale(1) brightness(0.6); }
+        #varieties li > div { flex: 1; }
+        #varieties small { display: block; font-size: 12px; }
+        #varieties .swatch {
+            flex: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            box-shadow: 0 0 0 1px rgba(251, 243, 234, 0.5);
+        }
+        .touch-only { display: none; }
+        @media (pointer: coarse) {
+            .touch-only { display: block; }
+            .mouse-only { display: none; }
+        }
+        /* Tablette : garder tous les outils sur une rangée */
+        @media (max-width: 1160px) {
+            #toolbar { gap: 5px; max-width: calc(100vw - 40px); }
+            #toolbar button { padding: 8px 6px; }
+        }
+        /* Téléphone, en portrait ou en paysage : panneaux compacts */
+        @media (max-width: 760px), (max-height: 500px) {
+            #controls-hint, #ui h1, .wide, body.editing #share { display: none; }
+            #ui {
+                top: 8px;
+                left: 8px;
+                right: 8px;
+                padding: 6px 10px;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+            }
+            .stat { flex: 1 1 28%; justify-content: center; margin: 0; gap: 5px; white-space: nowrap; }
+            #ui button { flex: 1 1 auto; box-sizing: border-box; width: auto; min-height: 40px; margin: 0; padding: 6px 4px; white-space: nowrap; }
+            body.read-only #shared-banner {
+                display: flex;
+                flex: 1 1 280px;
+                align-items: center;
+                gap: 10px;
+                margin: 0;
+                font-size: 12px;
+            }
+            #toolbar {
+                bottom: 8px;
+                display: grid;
+                grid-template-columns: repeat(5, 1fr);
+                gap: 4px;
+                box-sizing: border-box;
+                width: calc(100vw - 16px);
+                max-width: none;
+                padding: 5px;
+            }
+            #toolbar button { min-width: 0; min-height: 48px; padding: 2px 0; font-size: 10px; line-height: 1.25; }
+            #toolbar .icon { display: block; font-size: 16px; }
+            #toolbar small { font-size: 10px; }
+            #varieties { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 116px); }
+            #message { top: 98px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; text-align: center; }
+            body.read-only #message, body.editing #message { top: 144px; }
+        }
+        @media (min-width: 560px) and (max-width: 760px), (min-width: 560px) and (max-height: 500px) {
+            .stat { flex: none; }
+            #ui button { flex: 1; }
+            #toolbar { grid-template-columns: repeat(10, 1fr); }
+            #message { top: 64px; }
+            body.read-only #message, body.editing #message { top: 112px; }
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+    <div id="ui" class="panel">
+        <h1>🎏 SimKoi</h1>
+        <div class="stat"><span>💴 <span class="wide">Budget :</span></span> <strong id="budget"></strong></div>
+        <div class="stat"><span>👘 <span class="wide">Visiteurs :</span></span> <strong id="visitors"></strong></div>
+        <div class="stat wide"><span>🪙 Offrandes :</span> <strong id="income"></strong></div>
+        <div class="stat"><span>🐟 <span class="wide">Koi :</span></span> <strong id="koi"></strong></div>
+        <button id="varieties-toggle" aria-controls="varieties" aria-expanded="false" onclick="toggleVarieties()">🎏 Variétés</button>
+        <button id="share" class="owner-only" onclick="shareGarden()">🔗 Partager</button>
+        <button class="edit-only" onclick="exportSave()">💾 Exporter</button>
+        <button class="edit-only" onclick="document.getElementById('import-file').click()">📂 Importer</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden onchange="importSave(this)">
+        <button class="edit-only" onclick="newGarden()">🔄 Nouveau jardin</button>
+        <button id="edit" class="owner-only" onclick="setEditing(!editing)">✏️ Modifier</button>
+        <div id="shared-banner">
+            👁️ Jardin partagé, en lecture seule
+            <button onclick="leaveSharedGarden()">🌸 Retrouver mon jardin</button>
+        </div>
+    </div>
+
+    <div id="controls-hint" class="panel">
+        <strong>Contrôles :</strong><br>
+        <div class="touch-only">
+            <span class="edit-only">• Toucher : Aménager / Effacer<br>
+            • Glisser un doigt : Tracer un cours d'eau<br></span>
+            • Toucher un koi : L'identifier<br>
+            <span class="view-only">• Glisser un doigt : Tourner la caméra<br></span>
+            <span class="edit-only">• Glisser deux doigts : Tourner la caméra<br></span>
+            • Pincer : Zoomer / Dézoomer
+        </div>
+        <div class="mouse-only">
+        <span class="edit-only">• Clic gauche : Aménager / Effacer<br>
+        • Clic gauche + Glisser : Tracer un cours d'eau<br></span>
+        • Clic sur un koi : L'identifier<br>
+        • Clic droit + Glisser : Tourner la caméra<br>
+        • Molette : Zoomer / Dézoomer
+        </div>
+    </div>
+
+    <div id="koi-label" class="panel" role="status"></div>
+    <div id="message" class="panel" role="status"></div>
+    <div id="toolbar" class="panel edit-only"></div>
+    <section id="varieties" class="panel" aria-labelledby="varieties-title">
+        <header>
+            <h2 id="varieties-title">🎏 Variétés de koi</h2>
+            <button aria-label="Fermer" onclick="toggleVarieties(false)">✕</button>
+        </header>
+        <div id="varieties-summary"></div>
+        <ul></ul>
+    </section>
+
+    <script>
+        // --- PARAMÈTRES DU JEU ---
+        const GRID_SIZE = 16;
+        const TILE_SIZE = 4;
+        const START_BUDGET = 5000;
+        const ERASE_COST = 20;
+        // L'ordre des types sert au format des liens de partage : ajouter les nouveaux à la fin
+        const TILES = {
+            river:    { label: "🌊 Cours d'eau", cost: 50 },
+            bridge:   { label: '🌉 Pont', cost: 150 },
+            sakura:   { label: '🌸 Cerisiers', cost: 100 },
+            bamboo:   { label: '🎋 Bambous', cost: 80 },
+            zen:      { label: '🪨 Jardin zen', cost: 120 },
+            torii:    { label: '⛩️ Torii', cost: 150 },
+            teahouse: { label: '🍵 Maison de thé', cost: 200, visitors: 10 },
+            pagoda:   { label: '🏯 Pagode', cost: 500, visitors: 50 },
+            bonsai:   { label: '🪴 Bonzaï', cost: 90 }
+        };
+        const TILE_TYPES = Object.keys(TILES);
+        // Chaque sorte de décor proche d'une maison de thé ou d'une pagode y augmente les offrandes de 20 %
+        const DECORATIONS = ['sakura', 'bamboo', 'zen', 'torii', 'bonsai'];
+        const DECOR_BONUS = 0.2;
+        const DECOR_RANGE = 2; // en cases, diagonales comprises
+
+        let budget = START_BUDGET;
+        let visitors = 0;
+        let currentTool = 'river';
+        let readOnly = false; // vrai quand on regarde un jardin partagé
+        let editing = false;  // le jeu s'ouvre en mode lecture ; jamais vrai dans un jardin partagé
+
+        const makeGrid = () => Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+        const grid = makeGrid();
+        const meshes = makeGrid();
+        const seeds = makeGrid(); // apparence de chaque case
+        const kois = [];
+        const walkers = [];
+
+        // --- SCÈNE ---
+        const SKY = 0xf3dfd8;
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(SKY);
+        scene.fog = new THREE.FogExp2(SKY, 0.0045);
+
+        const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 1000);
+        camera.position.set(36, 29, 36);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        // Clic gauche réservé à l'aménagement, clic droit pour tourner la caméra
+        controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+        // En mode lecture, un doigt suffit pour tourner ; setEditing le réserve à l'aménagement
+        controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+        renderer.domElement.style.touchAction = 'none';
+        controls.maxPolarAngle = Math.PI / 2 - 0.05;
+        controls.minDistance = 8;
+        controls.maxDistance = 130;
+
+        scene.add(new THREE.HemisphereLight(0xfff4ee, 0xa8b08c, 0.68));
+        const sun = new THREE.DirectionalLight(0xffeed8, 0.7);
+        sun.position.set(50, 80, 10);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(2048, 2048);
+        sun.shadow.camera.far = 200;
+        Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48 });
+        sun.shadow.bias = -0.0008;
+        scene.add(sun);
+
+        // --- FORMES ---
+        // Chaque élément du décor est un assemblage de formes simples, fusionnées en un seul mesh coloré.
+        const BOX = new THREE.BoxGeometry(1, 1, 1);
+        const CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 7);
+        const CONE = new THREE.ConeGeometry(1, 1, 7);
+        const BLOB = new THREE.IcosahedronGeometry(1, 1);
+        const ROCK = new THREE.IcosahedronGeometry(1, 0);
+        const RING = new THREE.TorusGeometry(1, 0.025, 4, 28).rotateX(Math.PI / 2);
+        // Toit à quatre pans, aux bords relevés
+        const ROOF = new THREE.LatheGeometry(
+            [[0, 1], [0.12, 0.8], [0.35, 0.42], [0.7, 0.14], [1, 0.1], [1, 0.02], [0, 0]].map(p => new THREE.Vector2(...p)), 4
+        ).rotateY(Math.PI / 4);
+        const partsMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+
+        // Une forme : géométrie, couleur, position [x, y, z], taille [x, y, z], rotation [x, y, z]
+        const part = (geometry, color, position, size = [1, 1, 1], rotation = [0, 0, 0]) => ({ geometry, color, position, size, rotation });
+
+        function bake(parts) {
+            const positions = [], colors = [];
+            for (const p of parts) {
+                const matrix = new THREE.Matrix4().compose(
+                    new THREE.Vector3(...p.position),
+                    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.rotation)),
+                    new THREE.Vector3(...p.size)
+                );
+                const geometry = (p.geometry.index ? p.geometry.toNonIndexed() : p.geometry.clone()).applyMatrix4(matrix);
+                const color = new THREE.Color(p.color);
+                const source = geometry.attributes.position.array;
+                for (let i = 0; i < source.length; i += 3) {
+                    positions.push(source[i], source[i + 1], source[i + 2]);
+                    colors.push(color.r, color.g, color.b);
+                }
+            }
+            const merged = new THREE.BufferGeometry();
+            merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            merged.computeVertexNormals();
+            const mesh = new THREE.Mesh(merged, partsMaterial);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return mesh;
+        }
+
+        // Suite pseudo-aléatoire : la même graine redonne la même apparence après rechargement
+        function seededRandom(seed) {
+            return () => {
+                seed = (seed + 0x6D2B79F5) | 0;
+                let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+
+        const pick = (list, random = Math.random) => list[Math.floor(random() * list.length)];
+
+        // --- TERRAIN ---
+        const MAP_SIZE = GRID_SIZE * TILE_SIZE;
+        const BED_Y = -0.75;    // fond des cours d'eau
+        const WATER_Y = -0.16;  // surface de l'eau
+        const KOI_Y = -0.42;    // le dos reste sous la surface
+
+        const bed = new THREE.Mesh(
+            new THREE.BoxGeometry(MAP_SIZE, 1.4, MAP_SIZE),
+            // Flancs de terre, dessus bleuté sous l'eau
+            [0, 1, 2, 3, 4, 5].map(face => new THREE.MeshLambertMaterial({ color: face === 2 ? 0x4f9ca3 : 0x8d8465 }))
+        );
+        bed.position.y = BED_Y - 0.7;
+        bed.receiveShadow = true;
+        scene.add(bed);
+
+        // Une dalle d'herbe par case, retirée là où passe l'eau
+        const grass = new THREE.InstancedMesh(
+            new THREE.BoxGeometry(TILE_SIZE, -BED_Y, TILE_SIZE),
+            new THREE.MeshLambertMaterial({ color: 0xffffff }),
+            GRID_SIZE * GRID_SIZE
+        );
+        grass.receiveShadow = true;
+        grass.frustumCulled = false;
+        scene.add(grass);
+
+        const gridHelper = new THREE.GridHelper(MAP_SIZE, GRID_SIZE, 0x33451f, 0x33451f);
+        gridHelper.material.opacity = 0.1;
+        gridHelper.material.transparent = true;
+        gridHelper.position.y = 0.01;
+        scene.add(gridHelper);
+
+        const cursor = new THREE.Mesh(
+            new THREE.BoxGeometry(TILE_SIZE, 0.2, TILE_SIZE),
+            new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.4, transparent: true, depthWrite: false })
+        );
+        cursor.visible = false;
+        scene.add(cursor);
+
+        // Mer de brume et montagne à l'horizon
+        const mist = new THREE.Mesh(new THREE.CircleGeometry(600, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe9d6d2 }));
+        mist.position.y = -2.4;
+        scene.add(mist);
+
+        (function addMountain() {
+            const profile = [[95, 0], [62, 9], [38, 23], [22, 38], [12, 50], [6, 56], [0, 55]];
+            const geometry = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 40);
+            const snow = new THREE.Color(0xffffff), rock = new THREE.Color(0x8794ad), haze = new THREE.Color(0xe9d6d2);
+            const position = geometry.attributes.position;
+            const colors = [];
+            for (let i = 0; i < position.count; i++) {
+                const color = position.getY(i) > 36 ? snow : position.getY(i) < 1 ? haze : rock;
+                colors.push(color.r, color.g, color.b);
+            }
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            const mountain = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+            mountain.position.set(-215, -2.5, -180);
+            scene.add(mountain);
+        })();
+
+        // --- EAU ---
+        const waterTime = { value: 0 };
+        const waterMaterial = new THREE.MeshLambertMaterial({ color: 0x4aa3a5, transparent: true, opacity: 0.34, depthWrite: false });
+        waterMaterial.onBeforeCompile = (shader) => {
+            shader.uniforms.waterTime = waterTime;
+            shader.vertexShader = 'varying vec2 vWater;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+                '#include <begin_vertex>\nvWater = (modelMatrix * vec4(position, 1.0)).xz;');
+            // Ondulations claires, continues d'une case à l'autre
+            shader.fragmentShader = 'uniform float waterTime;\nvarying vec2 vWater;\n' + shader.fragmentShader.replace('#include <color_fragment>',
+                `#include <color_fragment>
+                vec2 w = vWater + 0.35 * sin(vWater.yx * 1.7 + waterTime * vec2(0.7, 0.9));
+                float wave = sin(w.x * 2.3 + waterTime) * sin(w.y * 2.6 - waterTime * 0.8) + 0.5 * sin((w.x + w.y) * 3.1 + waterTime * 1.3);
+                float glint = smoothstep(0.75, 1.3, wave);
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), glint * 0.35);
+                diffuseColor.a += glint * 0.12;`);
+        };
+        const waterGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE).rotateX(-Math.PI / 2);
+
+        // --- COORDONNÉES ---
+        const gridToWorld = (g) => g * TILE_SIZE - (MAP_SIZE - TILE_SIZE) / 2;
+        const inGrid = (gx, gz) => gx >= 0 && gx < GRID_SIZE && gz >= 0 && gz < GRID_SIZE;
+
+        function isWater(gx, gz) {
+            return inGrid(gx, gz) && (grid[gx][gz] === 'river' || grid[gx][gz] === 'bridge');
+        }
+
+        // Sens dans lequel un pont enjambe l'eau : 'x' ou 'z', ou null si aucune paire de rives ne se fait face
+        function bridgeAxis(gx, gz) {
+            if (!isWater(gx, gz - 1) && !isWater(gx, gz + 1)) return 'z';
+            if (!isWater(gx - 1, gz) && !isWater(gx + 1, gz)) return 'x';
+            return null;
+        }
+
+        // --- DÉCOR DES CASES ---
+        const BANK_WIDTH = 0.7;
+        const BANK_OVERHANG = 0.2; // partie du trottoir posée sur la case de terre voisine
+        const BANK_TOP = 0.06;
+        const BANK_OFFSET = TILE_SIZE / 2 + BANK_OVERHANG - BANK_WIDTH / 2; // milieu du trottoir
+        const BRIDGE_END = TILE_SIZE / 2 + BANK_OVERHANG - BANK_WIDTH + 0.05; // le pont s'appuie au bord du trottoir
+        const RED = 0xc8372d, WOOD = 0x6b4630, ROOF_COLOR = 0x46505c, STONE = 0x9a9a92;
+
+        // Hauteur du tablier d'un pont, à la distance u de son milieu
+        const bridgeHeight = (u) => BANK_TOP + 0.95 * Math.cos(Math.min(1, Math.abs(u) / BRIDGE_END) * Math.PI / 2);
+
+        function lantern(x, z) {
+            return [
+                part(CYLINDER, STONE, [x, 0.3, z], [0.09, 0.6, 0.09]),
+                part(BOX, STONE, [x, 0.63, z], [0.34, 0.07, 0.34]),
+                part(BOX, 0xffe3a0, [x, 0.78, z], [0.2, 0.22, 0.2]),
+                part(ROOF, STONE, [x, 0.88, z], [0.32, 0.25, 0.32])
+            ];
+        }
+
+        // --- Jardins zen : des cases voisines n'en forment qu'un ---
+        const isZen = (gx, gz) => inGrid(gx, gz) && grid[gx][gz] === 'zen';
+        const inLargeZen = (gx, gz) => isZen(gx - 1, gz) || isZen(gx + 1, gz) || isZen(gx, gz - 1) || isZen(gx, gz + 1);
+
+        // Rochers d'une case : [x, z, taille]. Dans un grand jardin, on les tourne pour ne pas répéter le motif.
+        function zenRocks(gx, gz) {
+            const turns = inLargeZen(gx, gz) ? seeds[gx][gz] % 4 : 0;
+            return [[-0.75, -0.7, 0.45], [0.9, 0.35, 0.32], [-0.6, 1.05, 0.22]].map(([x, z, size]) => {
+                for (let i = 0; i < turns; i++) [x, z] = [-z, x];
+                return [x, z, size];
+            });
+        }
+
+        // Sillons autour des rochers d'un grand jardin. Chaque point du sable suit le rocher le plus proche :
+        // les cercles de deux rochers se rejoignent au lieu de se croiser, même d'une case à l'autre.
+        function zenFurrows(gx, gz) {
+            const COUNT = 6, SPACING = 0.17, WIDTH = 0.045, MARGIN = 0.22;
+            const others = [];
+            for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+                // Un jardin qui ne touche que par un coin est séparé
+                if (!isZen(gx + dx, gz + dz) || (dx && dz && !isZen(gx + dx, gz) && !isZen(gx, gz + dz))) continue;
+                zenRocks(gx + dx, gz + dz).forEach(([x, z, size]) => others.push([x + dx * TILE_SIZE, z + dz * TILE_SIZE, size]));
+            }
+            const onSand = (x, z) => [-MARGIN, MARGIN].every(mx => [-MARGIN, MARGIN].every(mz =>
+                isZen(gx + Math.floor((x + mx) / TILE_SIZE + 0.5), gz + Math.floor((z + mz) / TILE_SIZE + 0.5))));
+
+            const positions = [];
+            for (const [x, z, size] of zenRocks(gx, gz)) for (let i = 1; i <= COUNT; i++) {
+                const r = size + i * SPACING, steps = Math.ceil(r * 60);
+                const at = (step, radius) => [x + Math.cos(step / steps * Math.PI * 2) * radius, 0.115, z + Math.sin(step / steps * Math.PI * 2) * radius];
+                for (let step = 0; step < steps; step++) {
+                    const [px, , pz] = at(step + 0.5, r);
+                    if (!onSand(px, pz) || others.some(([ox, oz, other]) => Math.hypot(px - ox, pz - oz) - other < r - size - 0.001)) continue;
+                    const a = at(step, r - WIDTH / 2), b = at(step + 1, r - WIDTH / 2), c = at(step, r + WIDTH / 2), d = at(step + 1, r + WIDTH / 2);
+                    positions.push(...a, ...b, ...c, ...b, ...d, ...c);
+                }
+            }
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            return part(geometry, 0x9c9075, [0, 0, 0]);
+        }
+
+        const DECOR = {
+            sakura(random) {
+                const parts = [];
+                [[-0.95, -0.7], [0.9, -0.3], [-0.2, 1]].forEach(([tx, tz]) => {
+                    const x = tx + (random() - 0.5) * 0.5, z = tz + (random() - 0.5) * 0.5;
+                    const size = 0.8 + random() * 0.45;
+                    const lean = (random() - 0.5) * 0.35;
+                    parts.push(part(CYLINDER, 0x5a3d35, [x, 0.7 * size, z], [0.13 * size, 1.5 * size, 0.13 * size], [0, 0, lean]));
+                    for (let i = 0; i < 5; i++) {
+                        const angle = i * 1.26 + random(), r = i === 0 ? 0 : 0.55 * size;
+                        const blob = (0.5 + random() * 0.22) * size;
+                        parts.push(part(BLOB, pick([0xffc4d3, 0xffb0c6, 0xffd9e2, 0xf99fba], random),
+                            [x - lean * size + Math.cos(angle) * r, (i === 0 ? 2.05 : 1.6 + random() * 0.3) * size, z + Math.sin(angle) * r],
+                            [blob, blob * 0.8, blob]));
+                    }
+                });
+                // Pétales tombés
+                for (let i = 0; i < 14; i++) {
+                    parts.push(part(BOX, 0xffc4d3, [(random() - 0.5) * 3.6, 0.02, (random() - 0.5) * 3.6], [0.12, 0.02, 0.09], [0, random() * 3, 0]));
+                }
+                return parts;
+            },
+            bamboo(random) {
+                const parts = [];
+                for (let i = 0; i < 13; i++) {
+                    const x = ((i % 4) - 1.5) * 0.85 + (random() - 0.5) * 0.5;
+                    const z = (Math.floor(i / 4) - 1.4) * 0.9 + (random() - 0.5) * 0.5;
+                    const height = 2.4 + random() * 1.8;
+                    parts.push(part(CYLINDER, pick([0x7fa650, 0x93b45a, 0x6d9646], random), [x, height / 2, z], [0.06, height, 0.06]));
+                    for (let j = 0; j < 4; j++) {
+                        const angle = random() * 6.28;
+                        parts.push(part(CONE, pick([0x5f9440, 0x79aa4c], random),
+                            [x + Math.cos(angle) * 0.25, height * (0.6 + j * 0.13), z + Math.sin(angle) * 0.25],
+                            [0.13, 0.75, 0.05], [Math.sin(angle) * 1.9, 0, -Math.cos(angle) * 1.9]));
+                    }
+                }
+                return parts;
+            },
+            // Sable continu entre jardins voisins, cadre sur le pourtour seulement
+            zen(random, gx, gz) {
+                const HALF = TILE_SIZE / 2;
+                const joined = (dx, dz) => isZen(gx + dx, gz + dz);
+                const west = joined(-1, 0), east = joined(1, 0), north = joined(0, -1), south = joined(0, 1);
+                // Rectangle posé entre deux coins
+                const slab = (color, x1, x2, z1, z2, height) =>
+                    part(BOX, color, [(x1 + x2) / 2, height / 2, (z1 + z2) / 2], [x2 - x1, height, z2 - z1]);
+                const edge = (open, inset) => open ? HALF : HALF - inset;
+
+                const parts = [slab(0xeee6d3, -edge(west, 0.15), edge(east, 0.15), -edge(north, 0.15), edge(south, 0.15), 0.1)];
+                const x1 = -edge(west, 0.06), x2 = edge(east, 0.06), z1 = -edge(north, 0.06), z2 = edge(south, 0.06);
+                if (!west) parts.push(slab(WOOD, x1, x1 + 0.12, z1, z2, 0.18));
+                if (!east) parts.push(slab(WOOD, x2 - 0.12, x2, z1, z2, 0.18));
+                if (!north) parts.push(slab(WOOD, x1, x2, z1, z1 + 0.12, 0.18));
+                if (!south) parts.push(slab(WOOD, x1, x2, z2 - 0.12, z2, 0.18));
+                // Angle rentrant : raccorder les cadres des deux voisins
+                for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+                    if (joined(sx, 0) && joined(0, sz) && !joined(sx, sz)) {
+                        parts.push(part(BOX, WOOD, [sx * (HALF - 0.09), 0.09, sz * (HALF - 0.09)], [0.18, 0.18, 0.18]));
+                    }
+                }
+
+                const large = inLargeZen(gx, gz);
+                zenRocks(gx, gz).forEach(([x, z, size]) => {
+                    parts.push(part(ROCK, 0x7d7f7b, [x, 0.1 + size * 0.4, z], [size, size * (0.8 + random() * 0.6), size * 0.8], [0, random() * 6, 0]));
+                    parts.push(part(BLOB, 0x7d9a4e, [x + size * 0.7, 0.1, z + size * 0.5], [size * 0.45, 0.1, size * 0.4]));
+                    // Sable ratissé : deux cercles par rocher dans un petit jardin
+                    for (let i = 1; i <= 2 && !large; i++) {
+                        const r = size + i * 0.17;
+                        parts.push(part(RING, 0xcdc2a8, [x, 0.1, z], [r, 1, r]));
+                    }
+                });
+                if (large) parts.push(zenFurrows(gx, gz));
+                // Une lanterne aux angles nord-est du pourtour
+                return north || east ? parts : parts.concat(lantern(1.35, -1.35));
+            },
+            torii() {
+                const parts = [part(BOX, 0xd8ccb2, [0, 0.02, 0], [1.5, 0.05, 4])];
+                for (const side of [-1, 1]) {
+                    parts.push(part(CYLINDER, 0x333333, [side * 1.15, 0.15, 0], [0.22, 0.3, 0.22]));
+                    parts.push(part(CYLINDER, RED, [side * 1.12, 1.55, 0], [0.15, 3.1, 0.15], [0, 0, side * 0.03]));
+                    parts.push(part(BOX, RED, [side * 0.95, 3.2, 0], [1.95, 0.2, 0.3], [0, 0, side * 0.06]));
+                    parts.push(part(BOX, 0x333333, [side * 0.97, 3.36, 0], [2.05, 0.13, 0.42], [0, 0, side * 0.06]));
+                }
+                parts.push(part(BOX, RED, [0, 2.55, 0], [2.9, 0.18, 0.2]));
+                parts.push(part(BOX, 0x333333, [0, 2.86, 0], [0.32, 0.45, 0.16]));
+                return parts.concat(lantern(-1.5, 1.4), lantern(1.5, 1.4));
+            },
+            teahouse(random) {
+                const parts = [
+                    part(BOX, STONE, [0, 0.08, 0], [3.3, 0.16, 3.3]),
+                    part(BOX, 0x9a6b45, [0, 0.26, 0], [3, 0.2, 3]),
+                    part(BOX, pick([0xf7efdc, 0xf2e2c4], random), [0, 1.05, 0], [2.2, 1.4, 2.2]),
+                    part(ROOF, pick([ROOF_COLOR, 0x7a5a3c], random), [0, 1.7, 0], [2.35, 1.5, 2.35])
+                ];
+                for (const x of [-1, 1]) for (const z of [-1, 1]) {
+                    parts.push(part(BOX, WOOD, [x * 1.35, 1, z * 1.35], [0.13, 1.5, 0.13]));
+                }
+                // Cloisons en papier (shoji)
+                for (let i = -2; i <= 2; i++) {
+                    parts.push(part(BOX, WOOD, [i * 0.5, 1.05, 1.11], [0.06, 1.4, 0.05]));
+                    parts.push(part(BOX, WOOD, [1.11, 1.05, i * 0.5], [0.05, 1.4, 0.06]));
+                }
+                for (const y of [0.75, 1.25]) {
+                    parts.push(part(BOX, WOOD, [0, y, 1.11], [2.2, 0.05, 0.05]), part(BOX, WOOD, [1.11, y, 0], [0.05, 0.05, 2.2]));
+                }
+                return parts;
+            },
+            pagoda(random) {
+                const floors = random() > 0.5 ? 5 : 3;
+                const parts = [part(BOX, STONE, [0, 0.15, 0], [3.4, 0.3, 3.4])];
+                let y = 0.3;
+                for (let i = 0; i < floors; i++) {
+                    const width = 2.1 - i * 0.24;
+                    parts.push(part(BOX, 0xf5ead6, [0, y + 0.6, 0], [width, 1.2, width]));
+                    parts.push(part(BOX, RED, [0, y + 0.12, 0], [width + 0.25, 0.12, width + 0.25]));
+                    for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+                        if (x || z) parts.push(part(BOX, RED, [x * width / 2, y + 0.6, z * width / 2], [0.13, 1.2, 0.13]));
+                    }
+                    const roof = width * 0.72 + 0.75;
+                    parts.push(part(ROOF, ROOF_COLOR, [0, y + 1.1, 0], [roof, i === floors - 1 ? 1.1 : 0.85, roof]));
+                    y += 1.55;
+                }
+                parts.push(part(CYLINDER, 0xd4a73c, [0, y + 1, 0], [0.05, 1.5, 0.05]));
+                for (let i = 0; i < 4; i++) parts.push(part(CYLINDER, 0xd4a73c, [0, y + 0.8 + i * 0.22, 0], [0.17 - i * 0.03, 0.05, 0.17 - i * 0.03]));
+                return parts;
+            },
+            bonsai(random) {
+                const parts = [
+                    part(BOX, STONE, [0, 0.05, 0], [2.9, 0.1, 2.4]),
+                    // Table basse
+                    part(BOX, WOOD, [0, 0.55, 0], [2.4, 0.12, 1.7])
+                ];
+                for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(part(BOX, WOOD, [x * 1.02, 0.3, z * 0.68], [0.15, 0.42, 0.15]));
+                // Pot en céramique et mousse
+                const glaze = pick([0x35558a, 0x2f7d6b, 0x8c4a35], random);
+                parts.push(part(BOX, glaze, [0, 0.8, 0], [1.6, 0.36, 1.05]), part(BOX, glaze, [0, 0.98, 0], [1.76, 0.08, 1.2]));
+                parts.push(part(BLOB, 0x7d9a4e, [0, 1, 0], [0.76, 0.12, 0.5]));
+
+                // Une branche droite entre deux points
+                const limb = (from, to, radius) => {
+                    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), along = b.clone().sub(a);
+                    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.clone().normalize());
+                    const { x, y, z } = new THREE.Euler().setFromQuaternion(turn);
+                    parts.push(part(CYLINDER, 0x5f4433, a.add(b).multiplyScalar(0.5).toArray(), [radius, along.length() + radius * 0.6, radius], [x, y, z]));
+                };
+                // Pin, ou érable rouge plus rare ; le tronc serpente vers un côté ou l'autre
+                const leaves = random() < 0.7 ? [0x3f7a42, 0x4d8a48, 0x35693a] : [0xc8432d, 0xd9583a, 0xb03526];
+                const side = random() < 0.5 ? -1 : 1;
+                const trunk = [[-0.15, 1, 0], [0.2, 1.45, 0.08], [-0.12, 1.95, -0.05], [0.18, 2.45, 0.02]].map(([x, y, z]) => [x * side, y, z]);
+                for (let i = 0; i < 3; i++) limb(trunk[i], trunk[i + 1], 0.17 - i * 0.045);
+                // Plateaux de feuillage, de plus en plus petits vers la cime
+                [[1, 1.05, 1.6, 0.2, 0.62], [2, -0.95, 2.1, -0.1, 0.56], [1, 0.1, 1.75, -0.6, 0.42], [2, 0.65, 2.3, 0.3, 0.42], [3, 0.12, 2.62, 0, 0.55]].forEach(([joint, x, y, z, size]) => {
+                    const tip = [x * side, y + (random() - 0.5) * 0.12, z], width = size * (0.92 + random() * 0.2);
+                    limb(trunk[joint], tip, 0.055);
+                    for (const [dx, dz, scale] of [[0, 0, 1], [0.5, 0.22, 0.65], [-0.45, -0.25, 0.7]]) {
+                        parts.push(part(BLOB, pick(leaves, random), [tip[0] + dx * width, tip[1] + 0.08 + (1 - scale) * 0.08, tip[2] + dz * width],
+                            [width * scale, width * scale * 0.42, width * scale * 0.85], [0, random() * 3, 0]));
+                    }
+                });
+                return parts;
+            }
+        };
+
+        function bridgeParts(axis) {
+            const parts = [], steps = 13;
+            for (let i = 0; i < steps; i++) {
+                const u = -BRIDGE_END + (i + 0.5) * 2 * BRIDGE_END / steps;
+                const y = bridgeHeight(u);
+                const slope = Math.atan((bridgeHeight(u + 0.05) - bridgeHeight(u - 0.05)) / 0.1);
+                const length = 2 * BRIDGE_END / steps / Math.cos(slope) + 0.02;
+                parts.push(part(BOX, i % 2 ? 0xa8693f : 0xb5764a, [0, y - 0.05, u], [1.2, 0.1, length], [-slope, 0, 0]));
+                for (const side of [-1, 1]) {
+                    parts.push(part(BOX, RED, [side * 0.62, y + 0.52, u], [0.09, 0.09, length], [-slope, 0, 0]));
+                    parts.push(part(BOX, RED, [side * 0.62, y - 0.06, u], [0.1, 0.18, length], [-slope, 0, 0]));
+                    if (i % 3 === 0) {
+                        parts.push(part(BOX, RED, [side * 0.62, y + 0.28, u], [0.11, 0.68, 0.11]));
+                        parts.push(part(BLOB, 0xd4a73c, [side * 0.62, y + 0.68, u], [0.08, 0.08, 0.08]));
+                    }
+                }
+            }
+            if (axis === 'x') { // même pont, tourné d'un quart de tour
+                const group = bake(parts);
+                group.geometry.rotateY(Math.PI / 2);
+                return group;
+            }
+            return bake(parts);
+        }
+
+        // Un coin de case d'eau est sur la terre ferme, sauf au milieu d'un étang
+        function isShore(gx, gz, sx, sz) {
+            return !(isWater(gx + sx, gz) && isWater(gx, gz + sz) && isWater(gx + sx, gz + sz));
+        }
+
+        // Rives sur chaque côté sans eau voisine, coins entre deux bras, pont éventuel et plantes
+        function buildWater(gx, gz) {
+            const group = new THREE.Group();
+            const random = seededRandom(seeds[gx][gz]);
+            const surface = new THREE.Mesh(waterGeometry, waterMaterial);
+            surface.position.y = WATER_Y;
+            surface.receiveShadow = true;
+            group.add(surface);
+
+            const parts = [];
+            const height = BANK_TOP - BED_Y, y = (BANK_TOP + BED_Y) / 2;
+            const PATH = 0xc9bb9b, LENGTH = TILE_SIZE + 2 * BANK_OVERHANG; // les coins extérieurs se rejoignent
+            for (const side of [-1, 1]) {
+                const landX = !isWater(gx + side, gz), landZ = !isWater(gx, gz + side);
+                if (landX) parts.push(part(BOX, PATH, [side * BANK_OFFSET, y, 0], [BANK_WIDTH, height, LENGTH]));
+                if (landZ) parts.push(part(BOX, PATH, [0, y - 0.002, side * BANK_OFFSET], [LENGTH, height, BANK_WIDTH]));
+                for (const sz of [-1, 1]) {
+                    if (isWater(gx + side, gz) && isWater(gx, gz + sz) && isShore(gx, gz, side, sz)) {
+                        parts.push(part(BOX, PATH, [side * BANK_OFFSET, y, sz * BANK_OFFSET], [BANK_WIDTH, height, BANK_WIDTH]));
+                    }
+                }
+                // Galets au pied des rives
+                for (let i = 0; i < 4; i++) {
+                    const along = (random() - 0.5) * 3, size = 0.1 + random() * 0.13, color = pick([0x8b8d88, 0x757a78, 0xa7a498], random);
+                    const position = i % 2 ? [side * 1.42, WATER_Y, along] : [along, WATER_Y, side * 1.42];
+                    if (i % 2 ? landX : landZ) parts.push(part(ROCK, color, position, [size, size * 0.8, size], [0, along * 5, 0]));
+                }
+            }
+            // Nénuphars
+            if (random() < 0.45) {
+                const count = 2 + Math.floor(random() * 3);
+                for (let i = 0; i < count; i++) {
+                    const x = (random() - 0.5) * 2.4, z = (random() - 0.5) * 2.4, r = 0.18 + random() * 0.14;
+                    parts.push(part(CYLINDER, pick([0x4f8a48, 0x639c50], random), [x, WATER_Y + 0.02 + i * 0.004, z], [r, 0.02, r]));
+                    if (random() < 0.4) {
+                        parts.push(part(ROCK, 0xffa9c4, [x, WATER_Y + 0.09, z], [0.11, 0.09, 0.11]));
+                        parts.push(part(ROCK, 0xffe08a, [x, WATER_Y + 0.17, z], [0.04, 0.04, 0.04]));
+                    }
+                }
+            }
+            if (parts.length) group.add(bake(parts));
+            const axis = grid[gx][gz] === 'bridge' && bridgeAxis(gx, gz);
+            if (axis) group.add(bridgeParts(axis));
+            return group;
+        }
+
+        function clearMesh(gx, gz) {
+            const old = meshes[gx][gz];
+            if (!old) return;
+            scene.remove(old);
+            old.traverse(o => { if (o.geometry && o.geometry !== waterGeometry) o.geometry.dispose(); });
+            meshes[gx][gz] = null;
+        }
+
+        function refreshTile(gx, gz) {
+            clearMesh(gx, gz);
+            const type = grid[gx][gz], water = isWater(gx, gz);
+
+            const index = gx * GRID_SIZE + gz;
+            const x = gridToWorld(gx), z = gridToWorld(gz);
+            const matrix = new THREE.Matrix4();
+            if (water) matrix.makeScale(0, 0, 0);
+            else matrix.setPosition(x, BED_Y / 2, z);
+            grass.setMatrixAt(index, matrix);
+            grass.setColorAt(index, new THREE.Color(0x86a85a).offsetHSL(0, 0, ((gx * 7 + gz * 13) % 5 - 2) * 0.008));
+            grass.instanceMatrix.needsUpdate = true;
+            grass.instanceColor.needsUpdate = true;
+
+            if (!type) return;
+            const mesh = water ? buildWater(gx, gz) : bake(DECOR[type](seededRandom(seeds[gx][gz]), gx, gz));
+            mesh.position.set(x, 0, z);
+            scene.add(mesh);
+            meshes[gx][gz] = mesh;
+        }
+
+        // Les rives et les jardins zen dépendent des huit cases voisines
+        function refreshAround(gx, gz) {
+            for (let x = gx - 1; x <= gx + 1; x++) for (let z = gz - 1; z <= gz + 1; z++) {
+                if (inGrid(x, z) && (isWater(x, z) || isZen(x, z) || (x === gx && z === gz))) refreshTile(x, z);
+            }
+        }
+
+        // --- AMÉNAGEMENT ---
+        // Raison pour laquelle l'aménagement est impossible, ou null
+        function buildProblem(gx, gz, type) {
+            if (type === 'bridge') {
+                if (grid[gx][gz] !== 'river') return "Un pont se construit sur un cours d'eau.";
+                if (!bridgeAxis(gx, gz)) return 'Il faut deux rives face à face pour construire un pont.';
+            } else if (grid[gx][gz]) {
+                return 'Cette case est déjà aménagée.';
+            }
+            if (type === 'river') {
+                // Ne pas priver un pont voisin de sa rive
+                grid[gx][gz] = 'river';
+                const stranded = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) =>
+                    inGrid(gx + dx, gz + dz) && grid[gx + dx][gz + dz] === 'bridge' && !bridgeAxis(gx + dx, gz + dz));
+                grid[gx][gz] = null;
+                if (stranded) return "Le pont voisin s'appuie sur cette rive.";
+            }
+            return budget < TILES[type].cost ? 'Budget insuffisant.' : null;
+        }
+
+        function setTile(gx, gz, type, seed) {
+            grid[gx][gz] = type;
+            seeds[gx][gz] = type ? seed : null;
+        }
+
+        function afterChange(gx, gz) {
+            refreshAround(gx, gz);
+            checkKois();
+            checkWalkers();
+            updateUI();
+            saveGarden();
+        }
+
+        function buildTile(gx, gz, type) {
+            const problem = buildProblem(gx, gz, type);
+            if (problem) return showMessage(problem);
+            const before = income();
+            budget -= TILES[type].cost;
+            // Un pont garde l'apparence du cours d'eau qu'il enjambe
+            setTile(gx, gz, type, type === 'bridge' ? seeds[gx][gz] : Math.floor(Math.random() * 2 ** 31));
+            afterChange(gx, gz);
+            const gain = income() - before;
+            if (gain > 0) showMessage(`🪙 +${gain} ¥ d'offrandes toutes les 5 s`);
+        }
+
+        function eraseTile(gx, gz) {
+            const type = grid[gx][gz];
+            if (!type) return;
+            if (budget < ERASE_COST) return showMessage('Budget insuffisant.');
+            budget -= ERASE_COST;
+            // Effacer un pont laisse le cours d'eau
+            setTile(gx, gz, type === 'bridge' ? 'river' : null, seeds[gx][gz]);
+            afterChange(gx, gz);
+        }
+
+        // Affiche un jardin complet : liste de [gx, gz, type, graine]
+        function placeTiles(tiles) {
+            tiles.forEach(tile => setTile(...tile));
+            for (let gx = 0; gx < GRID_SIZE; gx++) for (let gz = 0; gz < GRID_SIZE; gz++) refreshTile(gx, gz);
+            updateUI();
+            for (let i = 0; i < 60; i++) populate();
+        }
+
+        // --- KOI ---
+        // L'eau est un réseau de points espacés de 2 (quatre par case). Un koi va du milieu d'un segment
+        // au milieu du suivant en suivant une courbe. Il réserve chaque point avant de s'y engager :
+        // deux koi ne se traversent jamais.
+        const POINTS = GRID_SIZE * 2;
+        const MAX_KOI = 32;
+        const reserved = new Map(); // point -> koi
+        const pointAt = (px, pz) => px * POINTS + pz;
+        const pointX = (p) => Math.floor(p / POINTS) * 2 - (POINTS - 1);
+        const pointZ = (p) => (p % POINTS) * 2 - (POINTS - 1);
+        const pointInWater = (p) => isWater(Math.floor(p / POINTS) >> 1, (p % POINTS) >> 1);
+
+        function freeNeighbours(p, except) {
+            const px = Math.floor(p / POINTS), pz = p % POINTS;
+            return [[1, 0], [-1, 0], [0, 1], [0, -1]]
+                .filter(([dx, dz]) => px + dx >= 0 && px + dx < POINTS && pz + dz >= 0 && pz + dz < POINTS)
+                .map(([dx, dz]) => pointAt(px + dx, pz + dz))
+                .filter(n => n !== except && pointInWater(n) && !reserved.has(n));
+        }
+
+        // Point suivant après from -> to, plutôt tout droit ; null si tout est occupé
+        function nextPoint(from, to) {
+            const options = freeNeighbours(to, from);
+            const straight = 2 * to - from;
+            if (options.includes(straight) && Math.random() < 0.65) return straight;
+            return options.length ? pick(options) : null;
+        }
+
+        // Variétés : nom et description affichés au joueur, couleur de base, couleurs des taches, part de taches.
+        // Celles qui ont des parents sont des hybrides : elles ne s'obtiennent que par croisement.
+        const KOI_VARIETIES = [
+            { name: 'Kohaku', description: 'Blanc à taches rouges', base: 0xfffaf0, spots: [0xe8401c], amount: 0.48 },
+            { name: 'Sanke', description: 'Blanc à taches rouges et noires', base: 0xfffaf0, spots: [0xe8401c, 0x22222a], amount: 0.55 },
+            { name: 'Showa', description: 'Noir à taches rouges et blanches', base: 0x2a2a30, spots: [0xe8401c, 0xfffaf0], amount: 0.6 },
+            { name: 'Yamabuki ogon', description: 'Jaune doré', base: 0xffb22e, spots: [0xffcf6a], amount: 0.3 },
+            { name: 'Benigoi', description: 'Rouge orangé uni', base: 0xff6a1f, spots: [0xff8b3d], amount: 0.3 },
+            { name: 'Tancho', description: 'Blanc, une tache rouge sur la tête', base: 0xfffaf0, spots: [], amount: 0, crown: 0xe8281c },
+            { name: 'Asagi', description: 'Gris-bleu à taches orange', base: 0x7d93a8, spots: [0xe8702c], amount: 0.35 },
+            { name: 'Goshiki', description: 'Gris ardoise à taches rouges et blanches', base: 0x4d5566, spots: [0xe8401c, 0xfffaf0], amount: 0.5, parents: ['Kohaku', 'Asagi'] },
+            { name: 'Hariwake', description: 'Blanc à taches dorées', base: 0xfffaf0, spots: [0xffb22e], amount: 0.5, parents: ['Kohaku', 'Yamabuki ogon'] },
+            { name: 'Kin showa', description: 'Noir à taches dorées', base: 0x2a2a30, spots: [0xffb22e], amount: 0.55, parents: ['Showa', 'Yamabuki ogon'] },
+            { name: 'Tancho showa', description: 'Noir et blanc, une tache rouge sur la tête', base: 0x2a2a30, spots: [0xfffaf0], amount: 0.55, crown: 0xe8281c, parents: ['Tancho', 'Showa'] },
+            { name: 'Aka sanke', description: 'Rouge à taches noires', base: 0xe8401c, spots: [0x22222a], amount: 0.4, parents: ['Sanke', 'Benigoi'] }
+        ];
+        const WILD_VARIETIES = KOI_VARIETIES.filter(variety => !variety.parents);
+        const foundVarieties = new Set(); // noms des variétés déjà obtenues dans ce jardin
+        const KOI_LENGTH = 1.5;
+
+        const awaitedKois = []; // { variety, age, pattern } du jardin sauvegardé, pour les koi pas encore revenus
+
+        const cssColor = (color) => '#' + new THREE.Color(color).getHexString();
+        const ROBE_W = 512, ROBE_H = 256;
+
+        function makeCanvas(width, height, draw) {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            draw(canvas.getContext('2d'));
+            return canvas;
+        }
+
+        // Détails communs à tous les koi : écailles en quinconce, sauf sur la tête, puis ouïes, narines et bouche
+        const detailsCanvas = makeCanvas(ROBE_W, ROBE_H, (ctx) => {
+            const stepX = 15, stepY = 16;
+            [['rgba(255, 255, 255, 0.16)', -1.5], ['rgba(50, 35, 45, 0.34)', 0]].forEach(([color, shift]) => {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (let column = 0; column * stepX < ROBE_W * 0.83; column++) for (let row = 0; row <= ROBE_H / stepY; row++) {
+                    const x = ROBE_W * 0.18 + column * stepX + shift, y = (row + (column % 2) / 2) * stepY;
+                    const fromBack = Math.abs(y / ROBE_H - 0.5);
+                    if (x < ROBE_W * (0.19 + 0.05 * Math.min(1, fromBack / 0.18))) continue; // la nuque avance sur le dos
+                    ctx.moveTo(x, y - stepY / 2);
+                    ctx.ellipse(x, y, stepX * 0.8, stepY / 2, 0, -Math.PI / 2, Math.PI / 2);
+                }
+                ctx.stroke();
+            });
+            ctx.lineCap = 'round';
+            for (const side of [-1, 1]) {
+                const at = (along, around) => [along * ROBE_W, (0.5 + side * around) * ROBE_H];
+                // Ouïe : un arc sombre doublé d'un reflet
+                [['rgba(255, 255, 255, 0.35)', 2, -0.007], ['rgba(60, 30, 40, 0.55)', 2.5, 0]].forEach(([color, width, shift]) => {
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = width;
+                    ctx.beginPath();
+                    ctx.moveTo(...at(0.172 + shift, 0.1));
+                    ctx.bezierCurveTo(...at(0.225 + shift, 0.15), ...at(0.235 + shift, 0.28), ...at(0.17 + shift, 0.4));
+                    ctx.stroke();
+                });
+                ctx.fillStyle = 'rgba(50, 25, 35, 0.65)';
+                ctx.beginPath();
+                ctx.ellipse(...at(0.04, 0.1), 2.5, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.strokeStyle = 'rgba(80, 35, 45, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(6, ROBE_H * 0.12);
+            ctx.lineTo(6, ROBE_H * 0.88);
+            ctx.stroke();
+        });
+
+        // Profil du corps : position de la tête (0) à la queue (1), demi-largeur, demi-hauteur, hauteur du centre
+        const KOI_PROFILE = [
+            [0, 0, 0, -0.03], [0.012, 0.05, 0.034, -0.028], [0.035, 0.077, 0.054, -0.022], [0.08, 0.106, 0.083, -0.012],
+            [0.14, 0.131, 0.114, -0.004], [0.2, 0.148, 0.139, 0], [0.3, 0.166, 0.166, 0], [0.42, 0.168, 0.172, 0],
+            [0.58, 0.142, 0.15, 0], [0.76, 0.088, 0.1, 0], [0.9, 0.047, 0.058, 0], [1, 0.03, 0.04, 0]
+        ];
+
+        // Valeur lissée d'une colonne du profil
+        function profileAt(s, column) {
+            const P = KOI_PROFILE, last = P.length - 1;
+            let i = 0;
+            while (i < last - 1 && s > P[i + 1][0]) i++;
+            const slope = (k) => {
+                const a = P[Math.max(0, k - 1)], b = P[Math.min(last, k + 1)];
+                return (b[column] - a[column]) / (b[0] - a[0]);
+            };
+            const step = P[i + 1][0] - P[i][0], f = (s - P[i][0]) / step, g = 1 - f;
+            return P[i][column] * g * g * (1 + 2 * f) + P[i + 1][column] * f * f * (3 - 2 * f)
+                + step * (slope(i) * f * g * g - slope(i + 1) * f * f * g);
+        }
+
+        // Rayons des nageoires, dans le sens de la longueur
+        const finTexture = new THREE.CanvasTexture(makeCanvas(64, 64, (ctx) => {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, 64, 64);
+            ctx.fillStyle = 'rgba(70, 60, 75, 0.3)';
+            for (let y = 3; y < 64; y += 8) ctx.fillRect(0, y, 64, 2);
+        }));
+        const finMaterial = new THREE.MeshLambertMaterial({ map: finTexture, vertexColors: true, side: THREE.DoubleSide }); // nageoires et yeux
+
+        // Robe du koi. En abscisse : de la tête à la queue ; en ordonnée : le tour du corps, le dos au milieu.
+        // La même graine redonne la même robe.
+        function koiTexture(variety, pattern) {
+            const random = seededRandom(pattern);
+            const canvas = makeCanvas(ROBE_W, ROBE_H, (ctx) => {
+                ctx.fillStyle = cssColor(variety.base);
+                ctx.fillRect(0, 0, ROBE_W, ROBE_H);
+
+                // Contour irrégulier d'une tache
+                const patch = (x, y, halfLength, halfWidth) => {
+                    const waves = [2, 3, 4, 5, 9, 14].map(k => ({ k, size: 0.42 / k * (0.5 + random()), phase: random() * 6.3 }));
+                    const path = new Path2D();
+                    for (let i = 0; i < 72; i++) {
+                        const angle = i / 72 * Math.PI * 2;
+                        const r = waves.reduce((sum, { k, size, phase }) => sum + size * Math.sin(k * angle + phase), 1);
+                        path.lineTo((x + Math.cos(angle) * r * halfLength) * ROBE_W, (y + Math.sin(angle) * r * halfWidth) * ROBE_H);
+                    }
+                    path.closePath();
+                    return path;
+                };
+                // Bords légèrement fondus, sans liseré entre deux taches qui se touchent
+                const paint = (color, paths) => {
+                    ctx.lineJoin = 'round';
+                    ctx.strokeStyle = cssColor(new THREE.Color(variety.base).lerp(new THREE.Color(color), 0.55));
+                    ctx.lineWidth = 7;
+                    paths.forEach(path => ctx.stroke(path));
+                    ctx.fillStyle = cssColor(color);
+                    paths.forEach(path => ctx.fill(path));
+                };
+                const [main, second] = variety.spots;
+                if (main !== undefined) {
+                    // De la tête à la queue, en alternant les côtés du dos
+                    const count = 3 + Math.floor(random() * 2), slot = 0.86 / count;
+                    const first = random() < 0.5 ? -1 : 1;
+                    paint(main, Array.from({ length: count }, (_, i) => patch(
+                        0.1 + (i + 0.4 + random() * 0.2) * slot, 0.5 + first * (-1) ** i * (0.02 + random() * 0.09),
+                        slot * (0.24 + variety.amount * (0.25 + random() * 0.3)), 0.12 + random() * 0.12
+                    )));
+                }
+                if (second !== undefined) {
+                    paint(second, Array.from({ length: 6 }, (_, i) => patch(
+                        0.16 + (i + random()) * 0.13, 0.5 + (random() - 0.5) * 0.36, 0.022 + random() * 0.03, 0.035 + random() * 0.05
+                    )));
+                }
+                if (variety.crown) {
+                    ctx.fillStyle = cssColor(variety.crown);
+                    ctx.beginPath();
+                    ctx.ellipse(0.15 * ROBE_W, ROBE_H / 2, 0.06 * ROBE_W, 0.075 * ROBE_H, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.drawImage(detailsCanvas, 0, 0);
+            });
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.anisotropy = 4;
+            return texture;
+        }
+
+        function koiMesh(variety, pattern) {
+            const positions = [], colors = [], uvs = [], index = [];
+            const white = new THREE.Color(0xffffff);
+            const add = (x, y, z, color = white, u = 0, v = 0) => {
+                positions.push(x, y, z);
+                colors.push(color.r, color.g, color.b);
+                uvs.push(u, v);
+                return positions.length / 3 - 1;
+            };
+            // Corps : anneaux de la tête (s = 0) à la queue (s = 1), plus serrés vers le museau
+            const RINGS = 24, SIDES = 12, bodyLength = KOI_LENGTH * 0.76;
+            const widthAt = (s) => profileAt(s, 1);
+            const surfaceAt = (s, angle, out = 0) => [
+                Math.cos(angle) * (widthAt(s) + out), profileAt(s, 3) + Math.sin(angle) * (profileAt(s, 2) + out)
+            ];
+            const backAt = (s) => surfaceAt(s, Math.PI / 2)[1];
+            const zAt = (s) => KOI_LENGTH / 2 - s * bodyLength;
+            for (let i = 0; i <= RINGS; i++) {
+                const s = Math.pow(i / RINGS, 1.6);
+                // La couture de la robe est sous le ventre
+                for (let j = 0; j <= SIDES; j++) {
+                    const angle = (j / SIDES - 0.25) * Math.PI * 2;
+                    add(...surfaceAt(s, angle), zAt(s), white, s, j / SIDES);
+                }
+            }
+            for (let i = 0; i < RINGS; i++) for (let j = 0; j < SIDES; j++) {
+                const a = i * (SIDES + 1) + j, b = a + 1;
+                index.push(a, a + SIDES + 1, b, b, a + SIDES + 1, b + SIDES + 1);
+            }
+            const bodyCount = index.length;
+
+            // Nageoires : bandes entre deux bords, de la couleur du corps à la racine et presque blanches au bout
+            const rootColor = new THREE.Color(variety.base).lerp(white, 0.15);
+            const tipColor = new THREE.Color(variety.base).lerp(white, 0.6);
+            const STEPS = 8;
+            const strip = (edgeA, edgeB, shade) => {
+                let previous = null;
+                for (let i = 0; i <= STEPS; i++) {
+                    const f = i / STEPS;
+                    const pair = [edgeA, edgeB].map((edge, v) => add(...edge(f), rootColor.clone().lerp(tipColor, shade(f, v)), f, v));
+                    if (previous) index.push(previous[0], pair[0], previous[1], previous[1], pair[0], pair[1]);
+                    previous = pair;
+                }
+            };
+            // Nageoire paire, en palette : part de (x, y, z) vers l'extérieur et l'arrière
+            const paddle = (side, x, y, z, angle, length, width, drop) => {
+                const edge = (direction) => (f) => {
+                    const across = direction * width * (0.22 + 0.78 * Math.sin(Math.min(1, f * 1.25) * Math.PI / 2)) * Math.sqrt(Math.max(0, 1 - f ** 3.5));
+                    const swept = angle - f * 0.45; // le bout se courbe vers l'arrière
+                    return [
+                        side * (x + Math.sin(swept) * f * length + Math.cos(angle) * across), y - drop * f,
+                        z - Math.cos(swept) * f * length + Math.sin(angle) * across
+                    ];
+                };
+                strip(edge(-1), edge(1), f => f);
+            };
+            for (const side of [-1, 1]) {
+                paddle(side, widthAt(0.25) * 0.8, -0.07, zAt(0.25), 1.25, 0.34, 0.065, 0.05); // pectorale
+                paddle(side, widthAt(0.56) * 0.7, -0.08, zAt(0.56), 1.05, 0.19, 0.045, 0.03); // pelvienne
+
+                // Œil : un iris doré et une pupille, en léger relief sur le côté de la tête
+                const eye = 0.088, angle = 0.38;
+                const disc = (radius, out, color) => {
+                    const dome = (up, along, lift) => {
+                        const [x, y] = surfaceAt(eye - along / bodyLength, angle + up / 0.1, lift);
+                        return add(side * x, y, zAt(eye) + along, color);
+                    };
+                    const center = dome(0, 0, out + radius * 0.45);
+                    const ring = Array.from({ length: 11 }, (_, i) => {
+                        const f = i / 10 * Math.PI * 2;
+                        return dome(Math.sin(f) * radius, Math.cos(f) * radius, out);
+                    });
+                    for (let i = 1; i < ring.length; i++) index.push(center, ring[i - 1], ring[i]);
+                };
+                disc(0.026, 0.002, new THREE.Color(0xd9b45c));
+                disc(0.018, 0.01, new THREE.Color(0x120d10));
+
+                // Barbillons au coin de la bouche
+                for (const [s, length] of [[0.02, 0.06], [0.04, 0.085]]) {
+                    const [x, y] = surfaceAt(s, -0.35);
+                    strip(...[-1, 1].map(edge => f => [
+                        side * (x - 0.005 + f * length * 0.75), y - f * 0.03, zAt(s) - f * f * length * 0.8 + edge * 0.007 * (1 - f)
+                    ]), f => f);
+                }
+            }
+
+            // Queue : deux lobes pointus, inclinés pour être visibles d'en haut ; le lobe haut est plus long
+            const tail = zAt(1), TILT = 0.5;
+            for (const [side, length, spread] of [[1, KOI_LENGTH * 0.26, 0.21], [-1, KOI_LENGTH * 0.22, 0.18]]) {
+                const place = (across, z) => [side * across * Math.cos(TILT), side * across * Math.sin(TILT), z];
+                const NOTCH = 0.45; // creux entre les deux lobes
+                strip(
+                    f => place(0.02 + spread * Math.pow(f, 0.75), tail + 0.03 - f * length),
+                    f => {
+                        const g = Math.max(0, (f - NOTCH) / (1 - NOTCH));
+                        return place((0.02 + spread) * Math.pow(g, 1.2), tail + 0.03 - f * length);
+                    },
+                    f => f
+                );
+            }
+
+            // Dorsale : longue voile qui se couche sur le côté et vers l'arrière
+            const dorsalAt = (f) => 0.36 + f * 0.42;
+            strip(
+                f => [0, backAt(dorsalAt(f)) - 0.008, zAt(dorsalAt(f))],
+                f => {
+                    const height = 0.13 * Math.pow(Math.sin(Math.PI * Math.pow(f, 0.45)), 0.6) + 0.004;
+                    return [height * 0.85, backAt(dorsalAt(f)) + height * 0.42, zAt(dorsalAt(f)) - height * 0.6];
+                },
+                (f, v) => v
+            );
+
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geometry.setIndex(index);
+            geometry.addGroup(0, bodyCount, 0);
+            geometry.addGroup(bodyCount, index.length - bodyCount, 1);
+            geometry.computeVertexNormals();
+            const skin = new THREE.MeshLambertMaterial({ map: koiTexture(variety, pattern) });
+            const mesh = new THREE.Mesh(geometry, [skin, finMaterial]);
+            mesh.castShadow = true;
+            mesh.frustumCulled = false;
+            return { mesh, variety, pattern, rest: Float32Array.from(positions) };
+        }
+
+        const newPattern = () => Math.floor(Math.random() * 2 ** 31); // graine de la robe
+
+        function spawnKoi() {
+            const starts = [];
+            for (let p = 0; p < POINTS * POINTS; p++) if (pointInWater(p) && !reserved.has(p)) starts.push(p);
+            if (!starts.length) return;
+            const a = pick(starts), options = freeNeighbours(a);
+            if (!options.length) return;
+            const { variety, age, pattern } = awaitedKois.shift() || { variety: pick(WILD_VARIETIES), age: 1, pattern: newPattern() };
+            addKoi(variety, a, pick(options), age, pattern);
+        }
+
+        // a -> b : segment d'où il part ; age : de 0 (petit) à 1 (adulte)
+        function addKoi(variety, a, b, age, pattern) {
+            // c, d : points suivants ; t : avancée sur la courbe ; restTime : secondes avant de pouvoir se reproduire
+            const koi = {
+                ...koiMesh(variety, pattern), a, b, c: null, d: null, t: 0,
+                cruise: 0.7 + Math.random() * 0.7, speed: 0, phase: Math.random() * 6, waiting: 0, turning: 0,
+                size: 0.95 + Math.random() * 0.2, growth: 0, age, restTime: Math.random() * BREED_REST
+            };
+            reserved.set(koi.a, koi);
+            reserved.set(koi.b, koi);
+            placeKoi(koi);
+            scene.add(koi.mesh);
+            kois.push(koi);
+        }
+
+        function removeKoi(koi) {
+            for (const [point, owner] of reserved) if (owner === koi) reserved.delete(point);
+            scene.remove(koi.mesh);
+            koi.mesh.geometry.dispose();
+            const [skin] = koi.mesh.material; // propre à chaque koi, contrairement à finMaterial
+            skin.map.dispose();
+            skin.dispose();
+            kois.splice(kois.indexOf(koi), 1);
+            if (koi === identified) identifyKoi(null);
+        }
+
+        // Retire les koi dont l'eau a disparu
+        function checkKois() {
+            const lost = new Set();
+            for (const [point, koi] of reserved) if (!pointInWater(point)) lost.add(koi);
+            lost.forEach(removeKoi);
+        }
+
+        // Position sur la courbe ; renvoie la vitesse de parcours de la courbe
+        function placeKoi(koi) {
+            const { a, b, c, t } = koi;
+            const end = c === null ? b : c;
+            const along = (f) => {
+                const start = (f(a) + f(b)) / 2, control = f(b), stop = (f(b) + f(end)) / 2;
+                return [
+                    (1 - t) * (1 - t) * start + 2 * t * (1 - t) * control + t * t * stop,
+                    2 * (1 - t) * (control - start) + 2 * t * (stop - control)
+                ];
+            };
+            const [x, dx] = along(pointX), [z, dz] = along(pointZ);
+            koi.mesh.position.set(x, KOI_Y, z);
+            koi.mesh.rotation.y = Math.atan2(dx, dz) + koi.turning * Math.PI;
+            return Math.hypot(dx, dz);
+        }
+
+        function updateKoi(koi, dt) {
+            if (koi.c === null) {
+                // À l'arrêt au milieu du segment a -> b
+                if (koi.turning === 0) {
+                    koi.c = nextPoint(koi.a, koi.b);
+                    if (koi.c !== null) {
+                        reserved.set(koi.c, koi);
+                        koi.waiting = 0;
+                    } else if ((koi.waiting += dt) > 2) {
+                        koi.turning = 0.001; // bloqué : demi-tour sur place, entre ses deux points
+                    }
+                } else if ((koi.turning += dt * 0.7) >= 1) {
+                    [koi.a, koi.b] = [koi.b, koi.a];
+                    koi.turning = koi.waiting = 0;
+                }
+            }
+
+            const blocked = koi.c === null || (koi.t > 0.5 && koi.d === null);
+            koi.speed += ((blocked ? 0.25 : koi.cruise) - koi.speed) * Math.min(1, dt * 2);
+            const pace = placeKoi(koi);
+            if (koi.c !== null) {
+                koi.t += koi.speed * dt / Math.max(0.3, pace);
+                if (koi.t > 0.5) {
+                    if (reserved.get(koi.a) === koi && koi.a !== koi.d) reserved.delete(koi.a);
+                    if (koi.d === null) {
+                        koi.d = nextPoint(koi.b, koi.c);
+                        if (koi.d !== null) reserved.set(koi.d, koi);
+                    }
+                }
+                if (koi.t >= 1) {
+                    [koi.a, koi.b, koi.c, koi.d, koi.t] = [koi.b, koi.c, koi.d, null, 0];
+                }
+            }
+
+            // Ondulation du corps, plus ample vers la queue
+            koi.phase += dt * (2.5 + koi.speed * 6 + (koi.turning ? 4 : 0));
+            const position = koi.mesh.geometry.attributes.position;
+            for (let i = 0; i < position.count; i++) {
+                const s = 0.5 - koi.rest[i * 3 + 2] / KOI_LENGTH;
+                position.setX(i, koi.rest[i * 3] + Math.sin(koi.phase - s * 3.4) * (0.015 + 0.15 * s * s));
+            }
+            position.needsUpdate = true;
+            koi.growth = Math.min(1, koi.growth + dt);
+            koi.age = Math.min(1, koi.age + dt / ADULT_SECONDS);
+            koi.restTime = Math.max(0, koi.restTime - dt);
+            koi.mesh.scale.setScalar(koi.size * Math.max(0.01, koi.growth) * (0.35 + 0.65 * koi.age));
+        }
+
+        // --- CROISEMENT DES KOI ---
+        // Deux adultes qui se croisent dans un étang ont parfois un petit.
+        const ADULT_SECONDS = 90;    // durée de croissance d'un petit
+        const BREED_REST = 60;       // repos d'un parent après une naissance
+        const BIRTH_INTERVAL = 30;   // délai minimal entre deux naissances dans le jardin
+        const BREED_DISTANCE = 2.5;
+        const BREED_CHANCE = 0.15;   // par seconde, pour deux koi proches
+        const HYBRID_CHANCE = 0.25;  // quand les parents peuvent donner un hybride
+        let birthDelay = BIRTH_INTERVAL, breedClock = 0;
+
+        // Un étang : au moins un carré de 2 × 2 cases d'eau
+        function inPond(point) {
+            const gx = Math.floor(point / POINTS) >> 1, gz = (point % POINTS) >> 1;
+            return [-1, 1].some(dx => [-1, 1].some(dz =>
+                isWater(gx, gz) && isWater(gx + dx, gz) && isWater(gx, gz + dz) && isWater(gx + dx, gz + dz)));
+        }
+
+        function childVariety(mother, father) {
+            const names = [mother.variety.name, father.variety.name];
+            const hybrid = KOI_VARIETIES.find(({ parents }) => parents && parents.every(name => names.includes(name)));
+            return hybrid && Math.random() < HYBRID_CHANCE ? hybrid : pick([mother, father]).variety;
+        }
+
+        // Le koi qui laisse sa place : le plus ancien, si possible sans faire disparaître sa variété
+        function koiToReplace(parents) {
+            const others = kois.filter(koi => !parents.includes(koi));
+            return others.find(koi => kois.some(k => k !== koi && k.variety === koi.variety)) || others[0];
+        }
+
+        // Renvoie false s'il n'y a pas de place pour le petit
+        function giveBirth(mother, father) {
+            const a = [mother.a, mother.b, father.a, father.b].flatMap(p => freeNeighbours(p)).find(p => freeNeighbours(p).length);
+            if (a === undefined) return false;
+            if (kois.length >= koiGoal()) {
+                const leaving = koiToReplace([mother, father]);
+                if (!leaving) return false;
+                removeKoi(leaving);
+            }
+            const variety = childVariety(mother, father);
+            const isNew = !foundVarieties.has(variety.name);
+            addKoi(variety, a, pick(freeNeighbours(a)), 0, newPattern());
+            mother.restTime = father.restTime = BREED_REST;
+            updateVarieties();
+            saveGarden();
+            if (isNew) showMessage(`🎉 Nouvelle variété : ${variety.name} (${mother.variety.name} × ${father.variety.name})`, 6000);
+            else showMessage(`🐣 Un petit est né : ${variety.name}`);
+            return true;
+        }
+
+        function updateBreeding(dt) {
+            // Dans un jardin partagé, on ne fait que regarder
+            if (readOnly || (birthDelay -= dt) > 0 || (breedClock += dt) < 1) return;
+            breedClock = 0;
+            const ready = kois.filter(koi => koi.age === 1 && koi.restTime === 0 && inPond(koi.b));
+            for (const [i, mother] of ready.entries()) for (const father of ready.slice(i + 1)) {
+                if (mother.mesh.position.distanceTo(father.mesh.position) < BREED_DISTANCE
+                    && Math.random() < BREED_CHANCE && giveBirth(mother, father)) {
+                    birthDelay = BIRTH_INTERVAL;
+                    return;
+                }
+            }
+        }
+
+        // --- PROMENEURS ---
+        // Ils longent les rives d'un coin de case d'eau à l'autre (sx, sz : -1 ou 1) et ne franchissent
+        // l'eau que par les ponts, dont chaque entrée est au milieu d'une rive (sx ou sz : 0).
+        const MAX_WALKERS = 40;
+        const samePlace = (a, b) => a.gx === b.gx && a.gz === b.gz && a.sx === b.sx && a.sz === b.sz;
+        const placeX = (p) => gridToWorld(p.gx) + p.sx * BANK_OFFSET;
+        const placeZ = (p) => gridToWorld(p.gz) + p.sz * BANK_OFFSET;
+
+        function nextPlaces(at) {
+            const { gx, gz, sx, sz } = at;
+            if (!isWater(gx, gz)) return [];
+            const axis = grid[gx][gz] === 'bridge' ? bridgeAxis(gx, gz) : null;
+            if (sx === 0) return axis === 'z' ? [{ ...at, sz: -sz }, { ...at, sx: 1 }, { ...at, sx: -1 }] : [];
+            if (sz === 0) return axis === 'x' ? [{ ...at, sx: -sx }, { ...at, sz: 1 }, { ...at, sz: -1 }] : [];
+            if (!isShore(gx, gz, sx, sz)) return [];
+
+            const places = [];
+            if (isWater(gx + sx, gz)) places.push({ gx: gx + sx, gz, sx: -sx, sz });
+            else places.push({ ...at, sz: axis === 'x' ? 0 : -sz });
+            if (isWater(gx, gz + sz)) places.push({ gx, gz: gz + sz, sx, sz: -sz });
+            else places.push({ ...at, sx: axis === 'z' ? 0 : -sx });
+            return places;
+        }
+
+        // Formes des personnages ; ils mesurent environ 0,9 et regardent vers +z
+        const HEAD = new THREE.SphereGeometry(1, 12, 8);
+        const PETAL = new THREE.OctahedronGeometry(1, 0);
+        const HAIR = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.56); // calotte
+        const TUBE = new THREE.CylinderGeometry(1, 1, 1, 14);
+        const SLEEVE = new THREE.CylinderGeometry(0.5, 1, 1, 8);
+        const SHADE = new THREE.ConeGeometry(1, 1, 14);
+        const lathe = (points) => new THREE.LatheGeometry(points.map(p => new THREE.Vector2(...p)), 14);
+        const KIMONO = lathe([[0.02, 0.05], [0.15, 0.05], [0.142, 0.2], [0.112, 0.36], [0.1, 0.44], [0.122, 0.55], [0.1, 0.61], [0.04, 0.645]]);
+        const HAKAMA = lathe([[0.02, 0.06], [0.185, 0.06], [0.16, 0.22], [0.108, 0.42], [0.1, 0.44]]);
+        const SHOULDER = 0.58; // hauteur autour de laquelle les bras se balancent
+
+        const KIMONO_COLORS = [ // tissu, ceinture, motif
+            [0xb8324a, 0xf0c75e, 0xffe3e8], [0x35558a, 0xe9e2d0, 0x9cc4e8], [0x6a4c93, 0xf2b8c6, 0xe6d3f5], [0x2f7d6b, 0xf3d9a4, 0xc9ecd9],
+            [0xd98a2b, 0x7a2e3a, 0xfff0cf], [0xe58fa8, 0x5b3a6e, 0xffffff], [0xf1ead9, 0xb8324a, 0xe07a8f], [0x7fb0c9, 0x2c3e66, 0xffffff]
+        ];
+        const HAORI_COLORS = [ // veste, pantalon large, ceinture
+            [0x3d4a5c, 0x23262e, 0xd9d2c0], [0x5c6b4a, 0x3a3a34, 0xe3d3a8], [0x7a4a35, 0x2e2a2c, 0xe9dcc2], [0x4a4a55, 0x6b6f7a, 0xf0ece2], [0x274a5e, 0x9a9384, 0xffffff]
+        ];
+
+        // Renvoie { limbs, body } : les membres, avec leur balancement (kind, side), et le reste du corps
+        function walkerParts(child) {
+            const limbs = [], body = [];
+            const haori = Math.random() < 0.4;
+            const [cloth, sash, accent] = haori ? pick(HAORI_COLORS) : pick(KIMONO_COLORS);
+            const skin = pick([0xf6d5b4, 0xf0c7a0, 0xdfae86]);
+            const hair = pick([0x1f191d, 0x2b2226, 0x3a2a26, child ? 0x2b2226 : 0x8d8a8c]);
+            const parasol = !haori && Math.random() < 0.4;
+            const hat = !parasol && Math.random() < 0.4;
+
+            // Corps, un peu plus large que profond
+            const depth = 0.84;
+            body.push(part(KIMONO, cloth, [0, 0, 0], [1, 1, depth]));
+            if (haori) {
+                body.push(part(HAKAMA, sash, [0, 0, 0], [1, 1, depth]), part(TUBE, accent, [0, 0.435, 0], [0.108, 0.035, 0.108 * depth]));
+                // Pli du pantalon
+                body.push(part(BOX, 0x15161a, [0, 0.22, 0.128], [0.008, 0.3, 0.012], [-0.24, 0, 0]));
+            } else {
+                body.push(
+                    part(TUBE, sash, [0, 0.425, 0], [0.116, 0.1, 0.116 * depth]),
+                    part(TUBE, accent, [0, 0.425, 0], [0.119, 0.018, 0.119 * depth]),
+                    // Nœud de la ceinture, dans le dos
+                    part(BOX, sash, [0, 0.45, -0.115], [0.13, 0.1, 0.05]),
+                    part(BOX, sash, [0, 0.36, -0.12], [0.07, 0.13, 0.025], [0.15, 0, 0]),
+                    part(TUBE, accent, [0, 0.062, 0], [0.153, 0.024, 0.153 * depth])
+                );
+                // Fleurs sur le bas du kimono
+                const turn = Math.random();
+                for (let i = 0; i < 9; i++) {
+                    const angle = (i + turn) / 9 * Math.PI * 2, y = 0.12 + (i % 3) * 0.065, r = 0.15 - (y - 0.08) * 0.1;
+                    body.push(part(PETAL, accent, [Math.sin(angle) * r, y, Math.cos(angle) * r * depth], [0.018, 0.018, 0.018]));
+                }
+            }
+            // Col croisé
+            for (const side of [-1, 1]) {
+                body.push(part(BOX, haori ? accent : 0xfffaf2, [side * 0.028, 0.575, 0.087], [0.02, 0.13, 0.014], [-0.22, 0, side * -0.42]));
+            }
+
+            // Tête
+            body.push(
+                part(TUBE, skin, [0, 0.655, 0], [0.034, 0.06, 0.034]),
+                part(HEAD, skin, [0, 0.755, 0], [0.092, 0.1, 0.09]),
+                part(HAIR, hair, [0, 0.765, -0.012], [0.102, 0.105, 0.1], [-0.42, 0, 0])
+            );
+            for (const side of [-1, 1]) {
+                body.push(
+                    part(ROCK, 0x241a1e, [side * 0.034, 0.752, 0.084], [0.011, 0.015, 0.008]),
+                    part(ROCK, 0xf0a08f, [side * 0.054, 0.728, 0.07], [0.014, 0.009, 0.008]),
+                    part(PETAL, skin, [side * 0.092, 0.75, 0], [0.014, 0.022, 0.016])
+                );
+            }
+            if (hat) {
+                body.push(part(SHADE, 0xd9b971, [0, 0.875, 0], [0.21, 0.12, 0.21]), part(TUBE, 0xb8934e, [0, 0.818, 0], [0.212, 0.008, 0.212]));
+            } else if (haori) {
+                body.push(part(BLOB, hair, [0, 0.865, -0.045], [0.026, 0.028, 0.04]));
+            } else {
+                // Chignon, épingle et fleur
+                body.push(
+                    part(BLOB, hair, [0, 0.855, -0.06], [0.055, 0.05, 0.055]),
+                    part(BOX, 0xe8c35a, [0, 0.87, -0.06], [0.17, 0.009, 0.009], [0, 0, 0.25]),
+                    part(ROCK, sash, [0.075, 0.82, 0.02], [0.026, 0.026, 0.026])
+                );
+            }
+
+            for (const side of [-1, 1]) {
+                // Sandale et chaussette
+                limbs.push({ kind: 'foot', side, ...part(BOX, 0x7a4b2e, [side * 0.055, 0.012, 0.02], [0.06, 0.024, 0.13]) });
+                limbs.push({ kind: 'foot', side, ...part(BLOB, 0xffffff, [side * 0.055, 0.045, 0.025], [0.026, 0.035, 0.055]) });
+                if (parasol && side === 1) continue;
+                limbs.push({ kind: 'arm', side, ...part(SLEEVE, cloth, [side * 0.142, 0.475, 0], [0.048, 0.23, 0.07], [0, 0, side * 0.24]) });
+                limbs.push({ kind: 'arm', side, ...part(ROCK, skin, [side * 0.172, 0.35, 0.005], [0.024, 0.032, 0.026]) });
+            }
+            if (parasol) {
+                // Le bras droit, immobile, tient l'ombrelle
+                const color = pick([0xc23b4e, 0xe9dcc2, 0x5a4a8a, 0xe58fa8]);
+                body.push(
+                    part(SLEEVE, cloth, [0.13, 0.52, 0.06], [0.045, 0.17, 0.065], [-1.25, 0, 0.1]),
+                    part(ROCK, skin, [0.135, 0.545, 0.15], [0.024, 0.028, 0.026]),
+                    part(TUBE, 0x6b4630, [0.135, 0.78, 0.15], [0.008, 0.56, 0.008]),
+                    part(SHADE, color, [0.1, 1.05, 0.08], [0.27, 0.12, 0.27]),
+                    part(TUBE, 0xfff6e6, [0.1, 0.988, 0.08], [0.273, 0.01, 0.273]),
+                    part(TUBE, 0x3a2a26, [0.1, 1.115, 0.08], [0.014, 0.04, 0.014])
+                );
+            }
+            return { limbs, body };
+        }
+
+        const vertexCount = ({ geometry }) => (geometry.index || geometry.attributes.position).count; // une fois fusionnée
+
+        // Le bas du visage, tourné vers le sol, serait trop sombre : on l'éclaire comme s'il faisait face
+        function lightenFace(geometry, parts) {
+            const { position, normal } = geometry.attributes;
+            const face = parts.findIndex(p => p.geometry === HEAD), center = new THREE.Vector3(...parts[face].position);
+            const start = parts.slice(0, face).reduce((sum, p) => sum + vertexCount(p), 0);
+            const n = new THREE.Vector3();
+            for (let i = start; i < start + vertexCount(parts[face]); i++) {
+                n.fromBufferAttribute(position, i).sub(center);
+                n.y = Math.max(0.03, n.y);
+                n.normalize();
+                normal.setXYZ(i, n.x, n.y, n.z);
+            }
+        }
+
+        // Avance les pieds et balance les bras. Les membres sont au début du mesh : eux seuls sont mis à jour.
+        function animateWalker({ mesh, limbs, rest, phase }) {
+            const position = mesh.geometry.attributes.position;
+            for (const { kind, side, start, end } of limbs) {
+                const swing = Math.sin(phase) * side;
+                const lift = kind === 'foot' ? Math.max(0, Math.cos(phase) * side) * 0.035 : 0;
+                const angle = swing * 0.5, cos = Math.cos(angle), sin = Math.sin(angle);
+                for (let i = start; i < end; i++) {
+                    const y = rest[i * 3 + 1], z = rest[i * 3 + 2];
+                    if (kind === 'foot') position.setXYZ(i, rest[i * 3], y + lift, z + swing * 0.075);
+                    else position.setXYZ(i, rest[i * 3], SHOULDER + (y - SHOULDER) * cos - z * sin, (y - SHOULDER) * sin + z * cos);
+                }
+            }
+            position.needsUpdate = true;
+        }
+
+        function spawnWalker() {
+            const starts = [];
+            grid.forEach((column, gx) => column.forEach((type, gz) => {
+                if (!isWater(gx, gz)) return;
+                for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (isShore(gx, gz, sx, sz)) starts.push({ gx, gz, sx, sz });
+            }));
+            if (!starts.length) return;
+            const free = starts.filter(p => walkers.every(({ mesh }) => Math.hypot(mesh.position.x - placeX(p), mesh.position.z - placeZ(p)) > 0.6));
+            const at = pick(free.length ? free : starts);
+            const child = Math.random() < 0.2;
+            const { limbs, body } = walkerParts(child);
+            const mesh = bake([...limbs, ...body]);
+            lightenFace(mesh.geometry, [...limbs, ...body]);
+            let count = 0;
+            for (const limb of limbs) {
+                limb.start = count;
+                count += vertexCount(limb);
+                limb.end = count;
+            }
+            mesh.geometry.attributes.position.updateRange.count = count * 3;
+            const rest = mesh.geometry.attributes.position.array.slice(0, count * 3);
+            const size = child ? 0.66 : 0.95 + Math.random() * 0.12;
+            mesh.scale.setScalar(size);
+            mesh.position.set(placeX(at), BANK_TOP, placeZ(at));
+            scene.add(mesh);
+            walkers.push({ mesh, limbs, rest, size, at, next: null, after: null, previous: null, speed: 0.6 + Math.random() * 0.4,
+                pace: 0, dx: 0, dz: 0, waited: 0, hurry: 0, phase: Math.random() * 6 });
+        }
+
+        function removeWalker(walker) {
+            scene.remove(walker.mesh);
+            walker.mesh.geometry.dispose();
+            walkers.splice(walkers.indexOf(walker), 1);
+        }
+
+        // Retire les promeneurs dont le chemin a disparu
+        function checkWalkers() {
+            walkers.filter(({ at, next }) => {
+                const places = nextPlaces(at);
+                return places.length === 0 || (next && !places.some(p => samePlace(p, next)));
+            }).forEach(removeWalker);
+        }
+
+        // On marche à droite : les promeneurs qui se croisent passent côte à côte
+        const LANE = 0.19;
+
+        function choosePlace(at, previous) {
+            const places = nextPlaces(at);
+            const forward = places.filter(p => !previous || !samePlace(p, previous));
+            return places.length ? pick(forward.length ? forward : places) : null;
+        }
+
+        // Décalage vers la droite quand on va de from à to
+        function laneOffset(from, to) {
+            const dx = Math.sign(Math.round((placeX(to) - placeX(from)) * 100)), dz = Math.sign(Math.round((placeZ(to) - placeZ(from)) * 100));
+            return [-dz * LANE, dx * LANE];
+        }
+
+        // Point à atteindre : à un virage, le croisement de la file actuelle et de la suivante
+        function walkerTarget({ at, next, after }) {
+            const [x, z] = laneOffset(at, next);
+            const [turnX, turnZ] = after ? laneOffset(next, after) : [0, 0];
+            return [placeX(next) + (x || turnX), placeZ(next) + (z || turnZ)];
+        }
+
+        // Allure possible sans bousculer celui qui est devant
+        function walkerPace(walker, dt) {
+            walker.hurry = Math.max(0, walker.hurry - dt);
+            let pace = walker.speed, mustWait = false;
+            for (const other of walkers) {
+                if (other === walker) continue;
+                const x = other.mesh.position.x - walker.mesh.position.x, z = other.mesh.position.z - walker.mesh.position.z;
+                const ahead = x * walker.dx + z * walker.dz, aside = Math.abs(x * walker.dz - z * walker.dx);
+                if (ahead <= 0 || ahead > 0.55 || aside > 0.27) continue;
+                if (walker.dx * other.dx + walker.dz * other.dz > 0.5) pace = Math.min(pace, ahead < 0.42 ? other.pace * 0.7 : other.pace);
+                else mustWait = true;
+            }
+            if (!mustWait || walker.hurry > 0) {
+                walker.waited = 0;
+                return pace;
+            }
+            // Si chacun attend l'autre, l'un des deux finit par passer
+            if ((walker.waited += dt) > 1 + walker.speed) walker.hurry = 1.5;
+            return 0;
+        }
+
+        function updateWalker(walker, dt) {
+            if (!walker.next) {
+                // Le chemin prévu a pu disparaître entre-temps
+                const planned = walker.after && nextPlaces(walker.at).some(p => samePlace(p, walker.after));
+                walker.next = planned ? walker.after : choosePlace(walker.at, walker.previous);
+                walker.after = choosePlace(walker.next, walker.at);
+            }
+            const { at, next, mesh } = walker;
+            const [targetX, targetZ] = walkerTarget(walker);
+            const dx = targetX - mesh.position.x, dz = targetZ - mesh.position.z;
+            const distance = Math.hypot(dx, dz);
+            if (distance > 0.001) [walker.dx, walker.dz] = [dx / distance, dz / distance];
+            walker.pace += (walkerPace(walker, dt) - walker.pace) * Math.min(1, dt * 8);
+            const step = walker.pace * dt;
+            if (distance <= Math.max(step, 0.001)) {
+                mesh.position.x = targetX;
+                mesh.position.z = targetZ;
+                walker.previous = at;
+                walker.at = next;
+                walker.next = null;
+                return;
+            }
+            mesh.position.x += walker.dx * step;
+            mesh.position.z += walker.dz * step;
+            const angle = Math.atan2(dx, dz) - mesh.rotation.y;
+            mesh.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 8);
+
+            // Sur un pont, suivre l'arche
+            const onBridge = at.gx === next.gx && at.gz === next.gz && ((at.sx === 0 && next.sx === 0) || (at.sz === 0 && next.sz === 0));
+            const fromMiddle = at.sx === 0 ? mesh.position.z - gridToWorld(at.gz) : mesh.position.x - gridToWorld(at.gx);
+            walker.phase += dt * walker.pace * 10 / walker.size;
+            mesh.position.y = (onBridge ? bridgeHeight(fromMiddle) : BANK_TOP) + Math.abs(Math.cos(walker.phase)) * 0.02;
+            animateWalker(walker);
+        }
+
+        // --- IDENTIFICATION DES KOI ---
+        const koiLabel = document.getElementById('koi-label');
+        const LABEL_SECONDS = 5;
+        let identified = null; // koi dont l'étiquette est affichée
+        let labelTime = 0;
+
+        function toScreen(point) {
+            point.project(camera);
+            return { x: (point.x + 1) / 2 * innerWidth, y: (1 - point.y) / 2 * innerHeight };
+        }
+
+        // Koi le plus proche du pointeur à l'écran ; un doigt est moins précis qu'une souris
+        function koiUnder(e) {
+            let closest = null, best = e.pointerType === 'touch' ? 26 : 12; // en pixels
+            for (const koi of kois) {
+                koi.mesh.updateMatrixWorld();
+                const head = toScreen(koi.mesh.localToWorld(new THREE.Vector3(0, 0, KOI_LENGTH / 2)));
+                const tail = toScreen(koi.mesh.localToWorld(new THREE.Vector3(0, 0, -KOI_LENGTH / 2)));
+                const dx = tail.x - head.x, dy = tail.y - head.y;
+                const along = ((e.clientX - head.x) * dx + (e.clientY - head.y) * dy) / (dx * dx + dy * dy || 1);
+                const f = Math.min(1, Math.max(0, along));
+                const distance = Math.hypot(e.clientX - head.x - f * dx, e.clientY - head.y - f * dy);
+                if (distance < best) [closest, best] = [koi, distance];
+            }
+            return closest;
+        }
+
+        // Affiche l'étiquette d'un koi, ou la masque avec null
+        function identifyKoi(koi) {
+            identified = koi;
+            labelTime = LABEL_SECONDS;
+            koiLabel.style.display = koi ? 'block' : 'none';
+            if (!koi) return;
+            const name = document.createElement('strong');
+            name.innerText = koi.variety.name;
+            koiLabel.replaceChildren(name, koi.variety.description + (koi.age < 1 ? ' (petit)' : ''));
+        }
+
+        // L'étiquette suit le koi, sans sortir de l'écran
+        function updateKoiLabel(dt) {
+            if (!identified) return;
+            if ((labelTime -= dt) <= 0) return identifyKoi(null);
+            const { x, y } = toScreen(identified.mesh.position.clone());
+            const width = koiLabel.offsetWidth, height = koiLabel.offsetHeight;
+            const left = Math.max(8, Math.min(innerWidth - width - 8, x - width / 2));
+            const top = Math.max(8, Math.min(innerHeight - height - 8, y - height - 24));
+            koiLabel.style.transform = `translate(${left}px, ${top}px)`;
+        }
+
+        // --- VARIÉTÉS PRÉSENTES ---
+        const varietyRows = KOI_VARIETIES.map(variety => {
+            const css = (color) => '#' + color.toString(16).padStart(6, '0');
+            const row = document.createElement('li');
+            row.innerHTML = `<span class="swatch"></span><div>${variety.name}<small>${variety.description}</small></div><strong></strong>`;
+            // Pastille : la couleur de base et les taches de la variété
+            const [first, second = first] = variety.spots.map(css);
+            row.querySelector('.swatch').style.background = variety.crown
+                ? `radial-gradient(circle, ${css(variety.crown)} 32%, ${css(variety.base)} 36%)`
+                : `radial-gradient(circle at 30% 30%, ${first} 32%, transparent 36%),
+                   radial-gradient(circle at 75% 72%, ${second} 26%, transparent 30%), ${css(variety.base)}`;
+            document.querySelector('#varieties ul').appendChild(row);
+            return { variety, row, count: row.querySelector('strong'), details: row.querySelector('small') };
+        });
+
+        function updateVarieties() {
+            kois.forEach(koi => foundVarieties.add(koi.variety.name));
+            for (const { variety, row, count, details } of varietyRows) {
+                const number = kois.filter(koi => koi.variety === variety).length;
+                const found = foundVarieties.has(variety.name);
+                count.innerText = number;
+                details.innerText = found ? variety.description
+                    : variety.parents ? `À obtenir : ${variety.parents.join(' × ')}` : 'Pas encore venue au jardin';
+                row.classList.toggle('unknown', !found);
+                row.classList.toggle('absent', number === 0);
+            }
+            document.getElementById('varieties-summary').innerText =
+                `${kois.length} koi dans le jardin. Collection : ${foundVarieties.size} variété${foundVarieties.size > 1 ? 's' : ''} sur ${KOI_VARIETIES.length}`;
+        }
+
+        function toggleVarieties(open = !document.body.classList.contains('show-varieties')) {
+            document.body.classList.toggle('show-varieties', open);
+            document.getElementById('varieties-toggle').setAttribute('aria-expanded', open);
+        }
+        window.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleVarieties(false); });
+
+        // --- POPULATION ---
+        // Un koi pour deux cases d'eau
+        function koiGoal() {
+            const water = grid.flat().filter(type => type === 'river' || type === 'bridge').length;
+            return Math.min(MAX_KOI, Math.ceil(water / 2));
+        }
+
+        // Fait venir ou partir un koi et un promeneur (un pour six visiteurs).
+        // Renvoie true si le nombre de koi a changé.
+        function populate() {
+            const before = kois.length;
+            const water = grid.flat().filter(type => type === 'river' || type === 'bridge').length;
+            const goal = koiGoal();
+            const walkerGoal = water ? Math.min(MAX_WALKERS, water * 2, Math.ceil(visitors / 6)) : 0;
+            if (kois.length < goal) spawnKoi();
+            else if (kois.length > goal) removeKoi(kois[0]);
+            if (kois.length >= goal) awaitedKois.length = 0;
+            if (walkers.length < walkerGoal) spawnWalker();
+            else if (walkers.length > walkerGoal) removeWalker(walkers[0]);
+            document.getElementById('koi').innerText = kois.length;
+            updateVarieties();
+            return kois.length !== before;
+        }
+
+        // --- PÉTALES AU VENT ---
+        const PETALS = 220, PETAL_CEILING = 16;
+        const petals = new THREE.InstancedMesh(
+            new THREE.PlaneGeometry(0.16, 0.11),
+            new THREE.MeshBasicMaterial({ color: 0xffb3c7, side: THREE.DoubleSide }), PETALS
+        );
+        petals.frustumCulled = false;
+        scene.add(petals);
+        const petalStates = Array.from({ length: PETALS }, () => ({
+            x: Math.random() * MAP_SIZE, y: Math.random() * PETAL_CEILING, z: Math.random() * MAP_SIZE,
+            fall: 0.4 + Math.random() * 0.5, spin: Math.random() * 6
+        }));
+        const petalDummy = new THREE.Object3D();
+
+        function updatePetals(dt) {
+            petalStates.forEach((petal, i) => {
+                petal.spin += dt * 1.5;
+                petal.y -= petal.fall * dt;
+                petal.x = (petal.x + (0.7 + Math.sin(petal.spin) * 0.5) * dt) % MAP_SIZE;
+                if (petal.y < 0) petal.y = PETAL_CEILING;
+                petalDummy.position.set(petal.x - MAP_SIZE / 2, petal.y, petal.z - MAP_SIZE / 2);
+                petalDummy.rotation.set(petal.spin, petal.spin * 0.7, 0);
+                petalDummy.updateMatrix();
+                petals.setMatrixAt(i, petalDummy.matrix);
+            });
+            petals.instanceMatrix.needsUpdate = true;
+        }
+
+        // --- INTERACTION SOURIS ---
+        const raycaster = new THREE.Raycaster();
+        const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        let drawing = null; // dernière case tracée pendant un glisser
+        // Au doigt, on attend de savoir si le geste est un toucher, un tracé ou un pincement avant d'aménager
+        const TAP_SLOP = 12; // tremblement toléré, en pixels
+        const fingers = new Set();
+        let touchStart = null; // { x, y, cell } tant que le geste est indécis
+
+        let pressed = null; // { x, y, koi } : koi visé, tant que le geste reste un clic ou un toucher
+
+        // L'outil passe avant l'identification quand il peut agir sur la case d'eau
+        function toolLeavesKoi(cell) {
+            if (!editing) return true;
+            if (!cell || !isWater(cell.gx, cell.gz) || currentTool === 'erase') return false;
+            return currentTool !== 'bridge' || buildProblem(cell.gx, cell.gz, 'bridge') !== null;
+        }
+
+        function cellUnder(e) {
+            raycaster.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+            const point = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
+            if (!point) return null;
+            const gx = Math.floor((point.x + MAP_SIZE / 2) / TILE_SIZE), gz = Math.floor((point.z + MAP_SIZE / 2) / TILE_SIZE);
+            return inGrid(gx, gz) ? { gx, gz } : null;
+        }
+
+        renderer.domElement.addEventListener('pointermove', (e) => {
+            if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > TAP_SLOP) pressed = null;
+            if (!editing) return;
+            if (e.pointerType === 'touch') {
+                if (touchStart && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > TAP_SLOP) {
+                    const { cell } = touchStart;
+                    touchStart = null;
+                    if (currentTool === 'river') useTool(cell);
+                }
+                if (!drawing) return;
+            }
+            const cell = cellUnder(e);
+            cursor.visible = cell !== null;
+            if (!cell) return;
+            cursor.position.set(gridToWorld(cell.gx), 0.1, gridToWorld(cell.gz));
+            if (!drawing) return;
+            if (!(e.buttons & 1)) {
+                drawing = null;
+                return;
+            }
+            // Relier les cases sautées par un geste rapide, sans passer en diagonale
+            while (drawing.gx !== cell.gx || drawing.gz !== cell.gz) {
+                const dx = cell.gx - drawing.gx, dz = cell.gz - drawing.gz;
+                if (Math.abs(dx) >= Math.abs(dz)) drawing.gx += Math.sign(dx);
+                else drawing.gz += Math.sign(dz);
+                if (!grid[drawing.gx][drawing.gz]) buildTile(drawing.gx, drawing.gz, 'river');
+            }
+        });
+
+        function useTool(cell) {
+            if (currentTool === 'erase') return eraseTile(cell.gx, cell.gz);
+            if (currentTool === 'river') {
+                drawing = { ...cell };
+                if (isWater(cell.gx, cell.gz)) return; // prolonger un cours d'eau existant
+            }
+            buildTile(cell.gx, cell.gz, currentTool);
+        }
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            pressed = null;
+            if (e.button !== 0) return;
+            const cell = cellUnder(e);
+            // Un deuxième doigt n'est pas « primaire » : le geste concerne alors la caméra
+            const koi = e.isPrimary && toolLeavesKoi(cell) ? koiUnder(e) : null;
+            if (koi) pressed = { x: e.clientX, y: e.clientY, koi };
+            if (!editing) return;
+            if (e.pointerType === 'touch') {
+                if (e.isPrimary) fingers.clear();
+                fingers.add(e.pointerId);
+                // Un deuxième doigt : c'est la caméra qu'on déplace
+                drawing = null;
+                touchStart = fingers.size === 1 && cell ? { x: e.clientX, y: e.clientY, cell } : null;
+                return;
+            }
+            // Avec l'outil Cours d'eau, on peut encore tracer à partir de l'eau où nage le koi
+            if (cell && (!koi || currentTool === 'river')) useTool(cell);
+        });
+
+        function endPointer(e) {
+            const koi = e.type === 'pointerup' && pressed && kois.includes(pressed.koi) ? pressed.koi : null;
+            pressed = null;
+            if (koi) identifyKoi(koi);
+            if (e.pointerType === 'touch') {
+                fingers.delete(e.pointerId);
+                if (touchStart && !koi && e.type === 'pointerup') useTool(touchStart.cell);
+                touchStart = null;
+                cursor.visible = false;
+            }
+            drawing = null;
+        }
+        window.addEventListener('pointerup', endPointer);
+        window.addEventListener('pointercancel', endPointer);
+
+        // --- INTERFACE & OUTILS ---
+        const COARSE = matchMedia('(pointer: coarse)');
+
+        // Passe du mode lecture au mode édition, et inversement
+        function setEditing(on) {
+            editing = on && !readOnly;
+            document.body.classList.toggle('editing', editing);
+            document.getElementById('edit').innerText = editing ? '✅ Terminer' : '✏️ Modifier';
+            controls.touches.ONE = editing ? -1 : THREE.TOUCH.ROTATE;
+            drawing = touchStart = pressed = null;
+            cursor.visible = false;
+            if (editing && COARSE.matches) showMessage('Un doigt pour aménager, deux doigts pour tourner et zoomer.', 5000);
+        }
+
+        function addTool(tool, label, cost) {
+            const button = document.createElement('button');
+            const [icon, ...words] = label.split(' ');
+            button.innerHTML = `<span class="icon">${icon}</span> ${words.join(' ')}<small>${cost} ¥</small>`;
+            button.classList.toggle('active', tool === currentTool);
+            button.addEventListener('click', () => {
+                currentTool = tool;
+                document.querySelectorAll('#toolbar button').forEach(b => b.classList.toggle('active', b === button));
+                cursor.material.color.setHex(tool === 'erase' ? 0xe03030 : 0xffffff);
+            });
+            document.getElementById('toolbar').appendChild(button);
+        }
+        TILE_TYPES.forEach(type => addTool(type, TILES[type].label, TILES[type].cost));
+        addTool('erase', '🧹 Effacer', ERASE_COST);
+
+        // Nombre de sortes de décor différentes autour d'une case
+        function decorVariety(gx, gz) {
+            const found = new Set();
+            for (let x = gx - DECOR_RANGE; x <= gx + DECOR_RANGE; x++) for (let z = gz - DECOR_RANGE; z <= gz + DECOR_RANGE; z++) {
+                if (inGrid(x, z) && DECORATIONS.includes(grid[x][z])) found.add(grid[x][z]);
+            }
+            return found.size;
+        }
+
+        // Offrandes toutes les 5 secondes : 0,50 ¥ par visiteur, plus le bonus des décors
+        function income() {
+            let total = 0;
+            grid.forEach((column, gx) => column.forEach((type, gz) => {
+                const guests = type && TILES[type].visitors;
+                if (guests) total += guests * 0.5 * (1 + DECOR_BONUS * decorVariety(gx, gz));
+            }));
+            return Math.round(total);
+        }
+
+        function updateUI() {
+            visitors = grid.flat().reduce((sum, type) => sum + (type && TILES[type].visitors || 0), 0);
+            document.getElementById('budget').innerText = budget.toLocaleString('fr-FR') + ' ¥';
+            document.getElementById('visitors').innerText = visitors;
+            document.getElementById('income').innerText = `+${income()} ¥ / 5 s`;
+        }
+
+        let messageTimer;
+        function showMessage(text, duration = 2500) {
+            const element = document.getElementById('message');
+            element.innerText = text;
+            element.classList.add('visible');
+            clearTimeout(messageTimer);
+            messageTimer = setTimeout(() => element.classList.remove('visible'), duration);
+        }
+
+        // --- SAUVEGARDE (dans le navigateur) ---
+        const SAVE_KEY = 'simkoi';
+
+        function listTiles() {
+            const tiles = [];
+            grid.forEach((column, gx) => column.forEach((type, gz) => {
+                if (type) tiles.push([gx, gz, type, seeds[gx][gz]]);
+            }));
+            return tiles;
+        }
+
+        // Même contenu dans le navigateur et dans les fichiers exportés
+        function serializeSave() {
+            const all = [...kois, ...awaitedKois];
+            return JSON.stringify({
+                version: 1, budget, tiles: listTiles(), kois: all.map(koi => koi.variety.name),
+                ages: all.map(koi => Math.round(koi.age * 1000) / 1000),
+                patterns: all.map(koi => koi.pattern), found: [...foundVarieties]
+            });
+        }
+
+        // Renvoie null si le texte ne contient pas de sauvegarde valide
+        function parseSave(text) {
+            const save = JSON.parse(text);
+            if (!save || save.version !== 1 || !Number.isFinite(save.budget) || !Array.isArray(save.tiles)) return null;
+            const valid = save.tiles.every(t => Array.isArray(t)
+                && Number.isInteger(t[0]) && Number.isInteger(t[1]) && inGrid(t[0], t[1])
+                && TILE_TYPES.includes(t[2]) && Number.isInteger(t[3]));
+            return valid ? save : null;
+        }
+
+        function saveGarden() {
+            if (readOnly) return;
+            try {
+                localStorage.setItem(SAVE_KEY, serializeSave());
+            } catch (err) {
+                console.warn('Sauvegarde impossible :', err);
+            }
+        }
+
+        // Renvoie false s'il n'y a pas de sauvegarde valide
+        function loadGarden() {
+            try {
+                const save = parseSave(localStorage.getItem(SAVE_KEY));
+                if (!save) return false;
+                budget = save.budget;
+                // Absent des sauvegardes plus anciennes : les variétés sont alors tirées au hasard
+                if (Array.isArray(save.kois)) {
+                    // Sans âge enregistré, un koi est adulte ; sans robe enregistrée, elle est tirée au hasard
+                    const ages = Array.isArray(save.ages) ? save.ages : [];
+                    const patterns = Array.isArray(save.patterns) ? save.patterns : [];
+                    awaitedKois.push(...save.kois.map((name, i) => ({
+                        variety: KOI_VARIETIES.find(v => v.name === name),
+                        age: Number.isFinite(ages[i]) ? Math.min(1, Math.max(0, ages[i])) : 1,
+                        pattern: Number.isInteger(patterns[i]) ? patterns[i] : newPattern()
+                    })).filter(koi => koi.variety));
+                }
+                if (Array.isArray(save.found)) {
+                    save.found.filter(name => KOI_VARIETIES.some(v => v.name === name)).forEach(name => foundVarieties.add(name));
+                }
+                placeTiles(save.tiles);
+                return true;
+            } catch (err) {
+                console.warn('Sauvegarde illisible :', err);
+                return false;
+            }
+        }
+
+        function newGarden() {
+            if (!confirm('Effacer le jardin actuel et recommencer ?')) return;
+            try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* stockage indisponible */ }
+            location.reload();
+        }
+
+        // --- EXPORT / IMPORT DE LA SAUVEGARDE (fichier JSON) ---
+        function exportSave() {
+            const url = URL.createObjectURL(new Blob([serializeSave()], { type: 'application/json' }));
+            const link = document.createElement('a');
+            const now = new Date();
+            const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+            link.href = url;
+            link.download = `simkoi-${date}.json`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            showMessage('💾 Sauvegarde exportée');
+        }
+
+        async function importSave(input) {
+            const file = input.files[0];
+            input.value = ''; // permet de choisir à nouveau le même fichier
+            if (!file) return;
+            let save = null;
+            try {
+                save = parseSave(await file.text());
+            } catch (err) {
+                console.warn('Fichier illisible :', err);
+            }
+            if (!save) return alert("Ce fichier n'est pas une sauvegarde SimKoi valide. Votre jardin n'a pas changé.");
+            if (!confirm('Remplacer le jardin actuel par celui du fichier ?')) return;
+            try {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+            } catch (err) {
+                console.warn('Import impossible :', err);
+                return alert("Import impossible : le navigateur refuse d'enregistrer la sauvegarde.");
+            }
+            readOnly = true; // l'ancien jardin ne doit plus être sauvegardé avant le rechargement
+            location.reload();
+        }
+
+        // --- PARTAGE EN LECTURE SEULE ---
+        // Tout le jardin tient dans le lien, après le # : rien n'est envoyé à un serveur.
+        const SHARE_PREFIX = '#jardin=';
+        const PUBLIC_URL = 'https://starappsbe.github.io/simkoi/';
+
+        // Format : version (1 octet), budget (8), nombre de cases (2), puis par case : position (1), type (1), graine (4)
+        function encodeGarden() {
+            const tiles = listTiles();
+            const view = new DataView(new ArrayBuffer(11 + tiles.length * 6));
+            view.setUint8(0, 1);
+            view.setFloat64(1, budget);
+            view.setUint16(9, tiles.length);
+            tiles.forEach(([gx, gz, type, seed], i) => {
+                view.setUint8(11 + i * 6, gx * GRID_SIZE + gz);
+                view.setUint8(12 + i * 6, TILE_TYPES.indexOf(type));
+                view.setUint32(13 + i * 6, seed);
+            });
+            return btoa(String.fromCharCode(...new Uint8Array(view.buffer)))
+                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        // Lève une erreur si le lien est abîmé ou incomplet
+        function decodeGarden(text) {
+            const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0));
+            const view = new DataView(bytes.buffer);
+            const garden = { budget: view.getFloat64(1), tiles: [] };
+            if (view.getUint8(0) !== 1 || !Number.isFinite(garden.budget)) throw new Error('format inconnu');
+            if (bytes.length !== 11 + view.getUint16(9) * 6) throw new Error('lien incomplet');
+            for (let pos = 11; pos < bytes.length; pos += 6) {
+                const cell = view.getUint8(pos), type = TILE_TYPES[view.getUint8(pos + 1)];
+                if (!type) throw new Error('type de case inconnu');
+                garden.tiles.push([Math.floor(cell / GRID_SIZE), cell % GRID_SIZE, type, view.getUint32(pos + 2)]);
+            }
+            return garden;
+        }
+
+        async function shareGarden() {
+            // Un lien vers un fichier local ne marcherait que sur cet ordinateur
+            const base = location.protocol === 'file:' ? PUBLIC_URL : location.origin + location.pathname;
+            const url = base + SHARE_PREFIX + encodeGarden();
+            const button = document.getElementById('share');
+            try {
+                await navigator.clipboard.writeText(url);
+                button.innerText = '✅ Lien copié !';
+                setTimeout(() => { button.innerText = '🔗 Partager'; }, 2500);
+            } catch (err) {
+                prompt('Copiez ce lien pour partager votre jardin :', url);
+            }
+        }
+
+        // Renvoie true si le lien contient un jardin partagé, affiché sans toucher à la sauvegarde
+        function loadSharedGarden() {
+            if (!location.hash.startsWith(SHARE_PREFIX)) return false;
+            let garden;
+            try {
+                garden = decodeGarden(location.hash.slice(SHARE_PREFIX.length));
+            } catch (err) {
+                console.warn('Lien de partage illisible :', err);
+                alert('Ce lien de partage est abîmé ou incomplet. Votre propre jardin va s\'afficher.');
+                history.replaceState(null, '', location.pathname + location.search);
+                return false;
+            }
+            readOnly = true;
+            document.body.classList.add('read-only');
+            budget = garden.budget;
+            placeTiles(garden.tiles);
+            return true;
+        }
+
+        function leaveSharedGarden() {
+            history.replaceState(null, '', location.pathname + location.search);
+            location.reload();
+        }
+
+        // Lien de partage ouvert dans un onglet où le jeu tourne déjà
+        window.addEventListener('hashchange', () => location.reload());
+
+        // --- JARDIN DE DÉPART ---
+        // ~ eau, = pont, s cerisiers, b bambous, z jardin zen, t torii, m maison de thé, P pagode, o bonzaï
+        function initStarterGarden() {
+            const map = [
+                '.........~......',
+                '...bb....~.s....',
+                '..s......~m.....',
+                '..ms....s=sP....',
+                '~~=~~..zs~s.....',
+                '..s.~s...~m.....',
+                '....~.s.~~~s....',
+                '.bbs~~=~~~~s.z..',
+                '.b.z..s.~~~.....',
+                '.....m.s..~s.bb.',
+                '...P....o.=.m.b.',
+                '..s..s.b.s~~~=~~',
+                '......bb...s..s.',
+                '....t.......z...',
+                '..s...s.........',
+                '................'
+            ];
+            const legend = { '~': 'river', '=': 'bridge', s: 'sakura', b: 'bamboo', z: 'zen', t: 'torii', m: 'teahouse', P: 'pagoda', o: 'bonsai' };
+            const tiles = [];
+            map.forEach((row, gz) => [...row].forEach((symbol, gx) => {
+                if (legend[symbol]) tiles.push([gx, gz, legend[symbol], Math.floor(Math.random() * 2 ** 31)]);
+            }));
+            placeTiles(tiles);
+        }
+
+        // Offrandes des visiteurs et sauvegarde (les petits grandissent) toutes les 5 secondes
+        setInterval(() => {
+            if (visitors > 0 && !readOnly) {
+                budget += income();
+                updateUI();
+            }
+            saveGarden();
+        }, 5000);
+        setInterval(() => { if (populate()) saveGarden(); }, 400);
+
+        // --- BOUCLE D'ANIMATION ---
+        function update(dt) {
+            waterTime.value += dt;
+            kois.forEach(koi => updateKoi(koi, dt));
+            updateBreeding(dt);
+            walkers.forEach(walker => updateWalker(walker, dt));
+            updatePetals(dt);
+        }
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            update(dt);
+            controls.update();
+            updateKoiLabel(dt);
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+        });
+
+        if (!loadSharedGarden() && !loadGarden()) initStarterGarden();
+        saveGarden(); // retient les variétés de koi tirées à l'ouverture
+        // Sur téléphone, l'aide n'a pas la place de rester affichée
+        if (matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)').matches) {
+            showMessage("Glissez pour tourner, pincez pour zoomer. Touchez un koi pour l'identifier.", 6000);
+        }
+        animate();
+    </script>
+</body>
+</html>
