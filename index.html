@@ -430,7 +430,7 @@
         const MAP_SIZE = GRID_SIZE * TILE_SIZE;
         const BED_Y = -0.75;    // fond des cours d'eau
         const WATER_Y = -0.16;  // surface de l'eau
-        const KOI_Y = -0.4;   // le dos reste sous la surface
+        const KOI_Y = -0.42;    // le dos reste sous la surface
 
         const bed = new THREE.Mesh(
             new THREE.BoxGeometry(MAP_SIZE, 1.4, MAP_SIZE),
@@ -962,67 +962,150 @@
         ];
         const WILD_VARIETIES = KOI_VARIETIES.filter(variety => !variety.parents);
         const foundVarieties = new Set(); // noms des variétés déjà obtenues dans ce jardin
-        const finMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); // nageoires et yeux
-        const KOI_LENGTH = 1.4;
+        const KOI_LENGTH = 1.5;
 
-        const awaitedKois = []; // { variety, age } du jardin sauvegardé, pour les koi pas encore revenus
+        const awaitedKois = []; // { variety, age, pattern } du jardin sauvegardé, pour les koi pas encore revenus
+
+        const cssColor = (color) => '#' + new THREE.Color(color).getHexString();
+        const ROBE_W = 512, ROBE_H = 256;
+
+        function makeCanvas(width, height, draw) {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            draw(canvas.getContext('2d'));
+            return canvas;
+        }
+
+        // Détails communs à tous les koi : écailles en quinconce, sauf sur la tête, puis ouïes, narines et bouche
+        const detailsCanvas = makeCanvas(ROBE_W, ROBE_H, (ctx) => {
+            const stepX = 15, stepY = 16;
+            [['rgba(255, 255, 255, 0.16)', -1.5], ['rgba(50, 35, 45, 0.34)', 0]].forEach(([color, shift]) => {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (let column = 0; column * stepX < ROBE_W * 0.83; column++) for (let row = 0; row <= ROBE_H / stepY; row++) {
+                    const x = ROBE_W * 0.18 + column * stepX + shift, y = (row + (column % 2) / 2) * stepY;
+                    const fromBack = Math.abs(y / ROBE_H - 0.5);
+                    if (x < ROBE_W * (0.19 + 0.05 * Math.min(1, fromBack / 0.18))) continue; // la nuque avance sur le dos
+                    ctx.moveTo(x, y - stepY / 2);
+                    ctx.ellipse(x, y, stepX * 0.8, stepY / 2, 0, -Math.PI / 2, Math.PI / 2);
+                }
+                ctx.stroke();
+            });
+            ctx.lineCap = 'round';
+            for (const side of [-1, 1]) {
+                const at = (along, around) => [along * ROBE_W, (0.5 + side * around) * ROBE_H];
+                // Ouïe : un arc sombre doublé d'un reflet
+                [['rgba(255, 255, 255, 0.35)', 2, -0.007], ['rgba(60, 30, 40, 0.55)', 2.5, 0]].forEach(([color, width, shift]) => {
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = width;
+                    ctx.beginPath();
+                    ctx.moveTo(...at(0.172 + shift, 0.1));
+                    ctx.bezierCurveTo(...at(0.225 + shift, 0.15), ...at(0.235 + shift, 0.28), ...at(0.17 + shift, 0.4));
+                    ctx.stroke();
+                });
+                ctx.fillStyle = 'rgba(50, 25, 35, 0.65)';
+                ctx.beginPath();
+                ctx.ellipse(...at(0.04, 0.1), 2.5, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.strokeStyle = 'rgba(80, 35, 45, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(6, ROBE_H * 0.12);
+            ctx.lineTo(6, ROBE_H * 0.88);
+            ctx.stroke();
+        });
+
+        // Profil du corps : position de la tête (0) à la queue (1), demi-largeur, demi-hauteur, hauteur du centre
+        const KOI_PROFILE = [
+            [0, 0, 0, -0.03], [0.012, 0.05, 0.034, -0.028], [0.035, 0.077, 0.054, -0.022], [0.08, 0.106, 0.083, -0.012],
+            [0.14, 0.131, 0.114, -0.004], [0.2, 0.148, 0.139, 0], [0.3, 0.166, 0.166, 0], [0.42, 0.168, 0.172, 0],
+            [0.58, 0.142, 0.15, 0], [0.76, 0.088, 0.1, 0], [0.9, 0.047, 0.058, 0], [1, 0.03, 0.04, 0]
+        ];
+
+        // Valeur lissée d'une colonne du profil
+        function profileAt(s, column) {
+            const P = KOI_PROFILE, last = P.length - 1;
+            let i = 0;
+            while (i < last - 1 && s > P[i + 1][0]) i++;
+            const slope = (k) => {
+                const a = P[Math.max(0, k - 1)], b = P[Math.min(last, k + 1)];
+                return (b[column] - a[column]) / (b[0] - a[0]);
+            };
+            const step = P[i + 1][0] - P[i][0], f = (s - P[i][0]) / step, g = 1 - f;
+            return P[i][column] * g * g * (1 + 2 * f) + P[i + 1][column] * f * f * (3 - 2 * f)
+                + step * (slope(i) * f * g * g - slope(i + 1) * f * f * g);
+        }
+
+        // Rayons des nageoires, dans le sens de la longueur
+        const finTexture = new THREE.CanvasTexture(makeCanvas(64, 64, (ctx) => {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, 64, 64);
+            ctx.fillStyle = 'rgba(70, 60, 75, 0.3)';
+            for (let y = 3; y < 64; y += 8) ctx.fillRect(0, y, 64, 2);
+        }));
+        const finMaterial = new THREE.MeshLambertMaterial({ map: finTexture, vertexColors: true, side: THREE.DoubleSide }); // nageoires et yeux
 
         // Robe du koi. En abscisse : de la tête à la queue ; en ordonnée : le tour du corps, le dos au milieu.
-        function koiTexture(variety) {
-            const W = 256, H = 128;
-            const canvas = document.createElement('canvas');
-            canvas.width = W;
-            canvas.height = H;
-            const ctx = canvas.getContext('2d');
-            const css = (color) => '#' + color.toString(16).padStart(6, '0');
-            ctx.fillStyle = css(variety.base);
-            ctx.fillRect(0, 0, W, H);
+        // La même graine redonne la même robe.
+        function koiTexture(variety, pattern) {
+            const random = seededRandom(pattern);
+            const canvas = makeCanvas(ROBE_W, ROBE_H, (ctx) => {
+                ctx.fillStyle = cssColor(variety.base);
+                ctx.fillRect(0, 0, ROBE_W, ROBE_H);
 
-            // Tache en selle sur le dos, aux bords ondulés
-            const patch = (color, center, halfLength, halfWidth, side) => {
-                const phase = Math.random() * 6, STEPS = 28;
-                const edge = (direction) => Array.from({ length: STEPS + 1 }, (_, i) => {
-                    const y = i / STEPS * 2 - 1;
-                    const wave = 0.13 * Math.sin(y * halfWidth * 32 + phase + direction);
-                    const x = center + direction * halfLength * Math.pow(1 - y ** 4, 0.5) * (1 + wave * 2);
-                    return [x * W, (0.5 + side + y * halfWidth) * H];
-                });
-                ctx.fillStyle = css(color);
-                ctx.beginPath();
-                [...edge(-1), ...edge(1).reverse()].forEach(point => ctx.lineTo(...point));
-                ctx.fill();
-            };
-            const [main, second] = variety.spots;
-            if (main !== undefined) {
-                const count = variety.amount > 0.45 ? 3 : 2, slot = 0.68 / count;
-                for (let i = 0; i < count; i++) {
-                    const center = 0.12 + (i + 0.4 + Math.random() * 0.2) * slot;
-                    patch(main, center, slot * variety.amount * (0.45 + Math.random() * 0.3), 0.2 + Math.random() * 0.14, (Math.random() - 0.5) * 0.1);
+                // Contour irrégulier d'une tache
+                const patch = (x, y, halfLength, halfWidth) => {
+                    const waves = [2, 3, 4, 5, 9, 14].map(k => ({ k, size: 0.42 / k * (0.5 + random()), phase: random() * 6.3 }));
+                    const path = new Path2D();
+                    for (let i = 0; i < 72; i++) {
+                        const angle = i / 72 * Math.PI * 2;
+                        const r = waves.reduce((sum, { k, size, phase }) => sum + size * Math.sin(k * angle + phase), 1);
+                        path.lineTo((x + Math.cos(angle) * r * halfLength) * ROBE_W, (y + Math.sin(angle) * r * halfWidth) * ROBE_H);
+                    }
+                    path.closePath();
+                    return path;
+                };
+                // Bords légèrement fondus, sans liseré entre deux taches qui se touchent
+                const paint = (color, paths) => {
+                    ctx.lineJoin = 'round';
+                    ctx.strokeStyle = cssColor(new THREE.Color(variety.base).lerp(new THREE.Color(color), 0.55));
+                    ctx.lineWidth = 7;
+                    paths.forEach(path => ctx.stroke(path));
+                    ctx.fillStyle = cssColor(color);
+                    paths.forEach(path => ctx.fill(path));
+                };
+                const [main, second] = variety.spots;
+                if (main !== undefined) {
+                    // De la tête à la queue, en alternant les côtés du dos
+                    const count = 3 + Math.floor(random() * 2), slot = 0.86 / count;
+                    const first = random() < 0.5 ? -1 : 1;
+                    paint(main, Array.from({ length: count }, (_, i) => patch(
+                        0.1 + (i + 0.4 + random() * 0.2) * slot, 0.5 + first * (-1) ** i * (0.02 + random() * 0.09),
+                        slot * (0.24 + variety.amount * (0.25 + random() * 0.3)), 0.12 + random() * 0.12
+                    )));
                 }
-                // Trait le long du dos, jusqu'à la queue
-                ctx.strokeStyle = css(main);
-                ctx.lineWidth = 7;
-                ctx.lineCap = 'round';
-                ctx.beginPath();
-                ctx.moveTo(0.84 * W, H / 2);
-                ctx.lineTo(W, H / 2);
-                ctx.stroke();
-            }
-            if (second !== undefined) for (let i = 0; i < 5; i++) {
-                patch(second, 0.14 + (i + Math.random()) * 0.14, 0.025 + Math.random() * 0.035, 0.05 + Math.random() * 0.06, (Math.random() - 0.5) * 0.3);
-            }
-            if (variety.crown) {
-                ctx.fillStyle = css(variety.crown);
-                ctx.beginPath();
-                ctx.ellipse(0.2 * W, H / 2, 0.075 * W, 0.075 * H, 0, 0, Math.PI * 2);
-                ctx.fill();
-            }
+                if (second !== undefined) {
+                    paint(second, Array.from({ length: 6 }, (_, i) => patch(
+                        0.16 + (i + random()) * 0.13, 0.5 + (random() - 0.5) * 0.36, 0.022 + random() * 0.03, 0.035 + random() * 0.05
+                    )));
+                }
+                if (variety.crown) {
+                    ctx.fillStyle = cssColor(variety.crown);
+                    ctx.beginPath();
+                    ctx.ellipse(0.15 * ROBE_W, ROBE_H / 2, 0.06 * ROBE_W, 0.075 * ROBE_H, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.drawImage(detailsCanvas, 0, 0);
+            });
             const texture = new THREE.CanvasTexture(canvas);
             texture.anisotropy = 4;
             return texture;
         }
 
-        function koiMesh(variety) {
+        function koiMesh(variety, pattern) {
             const positions = [], colors = [], uvs = [], index = [];
             const white = new THREE.Color(0xffffff);
             const add = (x, y, z, color = white, u = 0, v = 0) => {
@@ -1032,15 +1115,19 @@
                 return positions.length / 3 - 1;
             };
             // Corps : anneaux de la tête (s = 0) à la queue (s = 1), plus serrés vers le museau
-            const RINGS = 18, SIDES = 12, bodyLength = KOI_LENGTH * 0.8;
-            const radiusAt = (s) => Math.max(s < 0.5 ? 0.01 : 0.045, 0.22 * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.58)), 0.8));
+            const RINGS = 24, SIDES = 12, bodyLength = KOI_LENGTH * 0.76;
+            const widthAt = (s) => profileAt(s, 1);
+            const surfaceAt = (s, angle, out = 0) => [
+                Math.cos(angle) * (widthAt(s) + out), profileAt(s, 3) + Math.sin(angle) * (profileAt(s, 2) + out)
+            ];
+            const backAt = (s) => surfaceAt(s, Math.PI / 2)[1];
             const zAt = (s) => KOI_LENGTH / 2 - s * bodyLength;
             for (let i = 0; i <= RINGS; i++) {
-                const s = Math.pow(i / RINGS, 1.5), radius = radiusAt(s);
+                const s = Math.pow(i / RINGS, 1.6);
                 // La couture de la robe est sous le ventre
                 for (let j = 0; j <= SIDES; j++) {
                     const angle = (j / SIDES - 0.25) * Math.PI * 2;
-                    add(Math.cos(angle) * radius, Math.sin(angle) * radius * 0.85, zAt(s), white, s, j / SIDES);
+                    add(...surfaceAt(s, angle), zAt(s), white, s, j / SIDES);
                 }
             }
             for (let i = 0; i < RINGS; i++) for (let j = 0; j < SIDES; j++) {
@@ -1049,40 +1136,86 @@
             }
             const bodyCount = index.length;
 
-            // Nageoire arrondie : éventail de triangles depuis sa racine, plus claire vers le bord
-            const finColor = new THREE.Color(variety.spots.length ? variety.spots[0] : variety.base);
-            const root = finColor.clone().multiplyScalar(0.8);
-            const fin = (origin, outline) => {
-                const center = add(...origin, root), rim = outline.map(point => add(...point, finColor));
-                for (let i = 1; i < rim.length; i++) index.push(center, rim[i - 1], rim[i]);
+            // Nageoires : bandes entre deux bords, de la couleur du corps à la racine et presque blanches au bout
+            const rootColor = new THREE.Color(variety.base).lerp(white, 0.15);
+            const tipColor = new THREE.Color(variety.base).lerp(white, 0.6);
+            const STEPS = 8;
+            const strip = (edgeA, edgeB, shade) => {
+                let previous = null;
+                for (let i = 0; i <= STEPS; i++) {
+                    const f = i / STEPS;
+                    const pair = [edgeA, edgeB].map((edge, v) => add(...edge(f), rootColor.clone().lerp(tipColor, shade(f, v)), f, v));
+                    if (previous) index.push(previous[0], pair[0], previous[1], previous[1], pair[0], pair[1]);
+                    previous = pair;
+                }
             };
-            // Feuille de longueur length, partant de (x, y, z) dans la direction angle (0 : vers l'arrière)
-            const leaf = (x, y, z, side, angle, length, width, drop) => fin([x * side, y, z], Array.from({ length: 11 }, (_, i) => {
-                const f = i / 10 * Math.PI * 2, along = length * (1 - Math.cos(f)) / 2, across = width * Math.sin(f) * (0.6 + 0.4 * along / length);
-                return [
-                    side * (x + Math.sin(angle) * along + Math.cos(angle) * across), y - drop * along / length,
-                    z - Math.cos(angle) * along + Math.sin(angle) * across
-                ];
-            }));
-            const tail = zAt(1);
+            // Nageoire paire, en palette : part de (x, y, z) vers l'extérieur et l'arrière
+            const paddle = (side, x, y, z, angle, length, width, drop) => {
+                const edge = (direction) => (f) => {
+                    const across = direction * width * (0.22 + 0.78 * Math.sin(Math.min(1, f * 1.25) * Math.PI / 2)) * Math.sqrt(Math.max(0, 1 - f ** 3.5));
+                    const swept = angle - f * 0.45; // le bout se courbe vers l'arrière
+                    return [
+                        side * (x + Math.sin(swept) * f * length + Math.cos(angle) * across), y - drop * f,
+                        z - Math.cos(swept) * f * length + Math.sin(angle) * across
+                    ];
+                };
+                strip(edge(-1), edge(1), f => f);
+            };
             for (const side of [-1, 1]) {
-                leaf(0, 0, tail + 0.06, side, 0.42, 0.37, 0.1, 0);                       // lobe de la queue
-                leaf(0.15, -0.05, zAt(0.27), side, 0.95, 0.3, 0.075, 0.05);              // pectorale
-                leaf(0.1, -0.08, zAt(0.62), side, 0.7, 0.17, 0.045, 0.03);               // pelvienne
-                // Œil : petit dôme sur le côté de la tête
-                const s = 0.1, angle = 0.55, r = radiusAt(s);
-                const ex = side * Math.cos(angle) * r, ey = Math.sin(angle) * r * 0.85, ez = zAt(s);
-                const black = new THREE.Color(0x1a1418);
-                const top = add(ex + side * 0.022, ey + 0.016, ez, black);
-                const ring = Array.from({ length: 7 }, (_, i) => {
-                    const f = i / 6 * Math.PI * 2, up = Math.sin(f) * 0.03;
-                    return add(ex - side * up * Math.sin(angle), ey + up * Math.cos(angle), ez + Math.cos(f) * 0.03, black);
-                });
-                for (let i = 1; i < ring.length; i++) index.push(top, ring[i - 1], ring[i]);
+                paddle(side, widthAt(0.25) * 0.8, -0.07, zAt(0.25), 1.25, 0.34, 0.065, 0.05); // pectorale
+                paddle(side, widthAt(0.56) * 0.7, -0.08, zAt(0.56), 1.05, 0.19, 0.045, 0.03); // pelvienne
+
+                // Œil : un iris doré et une pupille, en léger relief sur le côté de la tête
+                const eye = 0.088, angle = 0.38;
+                const disc = (radius, out, color) => {
+                    const dome = (up, along, lift) => {
+                        const [x, y] = surfaceAt(eye - along / bodyLength, angle + up / 0.1, lift);
+                        return add(side * x, y, zAt(eye) + along, color);
+                    };
+                    const center = dome(0, 0, out + radius * 0.45);
+                    const ring = Array.from({ length: 11 }, (_, i) => {
+                        const f = i / 10 * Math.PI * 2;
+                        return dome(Math.sin(f) * radius, Math.cos(f) * radius, out);
+                    });
+                    for (let i = 1; i < ring.length; i++) index.push(center, ring[i - 1], ring[i]);
+                };
+                disc(0.026, 0.002, new THREE.Color(0xd9b45c));
+                disc(0.018, 0.01, new THREE.Color(0x120d10));
+
+                // Barbillons au coin de la bouche
+                for (const [s, length] of [[0.02, 0.06], [0.04, 0.085]]) {
+                    const [x, y] = surfaceAt(s, -0.35);
+                    strip(...[-1, 1].map(edge => f => [
+                        side * (x - 0.005 + f * length * 0.75), y - f * 0.03, zAt(s) - f * f * length * 0.8 + edge * 0.007 * (1 - f)
+                    ]), f => f);
+                }
             }
-            // Dorsale, basse et couchée vers l'arrière
-            const back = (s) => radiusAt(s) * 0.85;
-            fin([0, back(0.5) - 0.02, zAt(0.5)], [0.36, 0.42, 0.52, 0.62, 0.7].map((s, i) => [0, back(s) + [-0.01, 0.06, 0.07, 0.045, -0.01][i], zAt(s)]));
+
+            // Queue : deux lobes pointus, inclinés pour être visibles d'en haut ; le lobe haut est plus long
+            const tail = zAt(1), TILT = 0.5;
+            for (const [side, length, spread] of [[1, KOI_LENGTH * 0.26, 0.21], [-1, KOI_LENGTH * 0.22, 0.18]]) {
+                const place = (across, z) => [side * across * Math.cos(TILT), side * across * Math.sin(TILT), z];
+                const NOTCH = 0.45; // creux entre les deux lobes
+                strip(
+                    f => place(0.02 + spread * Math.pow(f, 0.75), tail + 0.03 - f * length),
+                    f => {
+                        const g = Math.max(0, (f - NOTCH) / (1 - NOTCH));
+                        return place((0.02 + spread) * Math.pow(g, 1.2), tail + 0.03 - f * length);
+                    },
+                    f => f
+                );
+            }
+
+            // Dorsale : longue voile qui se couche sur le côté et vers l'arrière
+            const dorsalAt = (f) => 0.36 + f * 0.42;
+            strip(
+                f => [0, backAt(dorsalAt(f)) - 0.008, zAt(dorsalAt(f))],
+                f => {
+                    const height = 0.13 * Math.pow(Math.sin(Math.PI * Math.pow(f, 0.45)), 0.6) + 0.004;
+                    return [height * 0.85, backAt(dorsalAt(f)) + height * 0.42, zAt(dorsalAt(f)) - height * 0.6];
+                },
+                (f, v) => v
+            );
 
             const geometry = new THREE.BufferGeometry();
             geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1092,12 +1225,14 @@
             geometry.addGroup(0, bodyCount, 0);
             geometry.addGroup(bodyCount, index.length - bodyCount, 1);
             geometry.computeVertexNormals();
-            const skin = new THREE.MeshLambertMaterial({ map: koiTexture(variety) });
+            const skin = new THREE.MeshLambertMaterial({ map: koiTexture(variety, pattern) });
             const mesh = new THREE.Mesh(geometry, [skin, finMaterial]);
             mesh.castShadow = true;
             mesh.frustumCulled = false;
-            return { mesh, variety, rest: Float32Array.from(positions) };
+            return { mesh, variety, pattern, rest: Float32Array.from(positions) };
         }
+
+        const newPattern = () => Math.floor(Math.random() * 2 ** 31); // graine de la robe
 
         function spawnKoi() {
             const starts = [];
@@ -1105,15 +1240,15 @@
             if (!starts.length) return;
             const a = pick(starts), options = freeNeighbours(a);
             if (!options.length) return;
-            const { variety, age } = awaitedKois.shift() || { variety: pick(WILD_VARIETIES), age: 1 };
-            addKoi(variety, a, pick(options), age);
+            const { variety, age, pattern } = awaitedKois.shift() || { variety: pick(WILD_VARIETIES), age: 1, pattern: newPattern() };
+            addKoi(variety, a, pick(options), age, pattern);
         }
 
         // a -> b : segment d'où il part ; age : de 0 (petit) à 1 (adulte)
-        function addKoi(variety, a, b, age) {
+        function addKoi(variety, a, b, age, pattern) {
             // c, d : points suivants ; t : avancée sur la courbe ; restTime : secondes avant de pouvoir se reproduire
             const koi = {
-                ...koiMesh(variety), a, b, c: null, d: null, t: 0,
+                ...koiMesh(variety, pattern), a, b, c: null, d: null, t: 0,
                 cruise: 0.7 + Math.random() * 0.7, speed: 0, phase: Math.random() * 6, waiting: 0, turning: 0,
                 size: 0.95 + Math.random() * 0.2, growth: 0, age, restTime: Math.random() * BREED_REST
             };
@@ -1198,7 +1333,7 @@
             const position = koi.mesh.geometry.attributes.position;
             for (let i = 0; i < position.count; i++) {
                 const s = 0.5 - koi.rest[i * 3 + 2] / KOI_LENGTH;
-                position.setX(i, koi.rest[i * 3] + Math.sin(koi.phase - s * 4) * (0.015 + 0.11 * s * s));
+                position.setX(i, koi.rest[i * 3] + Math.sin(koi.phase - s * 3.4) * (0.015 + 0.15 * s * s));
             }
             position.needsUpdate = true;
             koi.growth = Math.min(1, koi.growth + dt);
@@ -1247,7 +1382,7 @@
             }
             const variety = childVariety(mother, father);
             const isNew = !foundVarieties.has(variety.name);
-            addKoi(variety, a, pick(freeNeighbours(a)), 0);
+            addKoi(variety, a, pick(freeNeighbours(a)), 0, newPattern());
             mother.restTime = father.restTime = BREED_REST;
             updateVarieties();
             saveGarden();
@@ -1675,7 +1810,8 @@
             const all = [...kois, ...awaitedKois];
             return JSON.stringify({
                 version: 1, budget, tiles: listTiles(), kois: all.map(koi => koi.variety.name),
-                ages: all.map(koi => Math.round(koi.age * 1000) / 1000), found: [...foundVarieties]
+                ages: all.map(koi => Math.round(koi.age * 1000) / 1000),
+                patterns: all.map(koi => koi.pattern), found: [...foundVarieties]
             });
         }
 
@@ -1706,11 +1842,13 @@
                 budget = save.budget;
                 // Absent des sauvegardes plus anciennes : les variétés sont alors tirées au hasard
                 if (Array.isArray(save.kois)) {
-                    // Sans âge enregistré, un koi est adulte
+                    // Sans âge enregistré, un koi est adulte ; sans robe enregistrée, elle est tirée au hasard
                     const ages = Array.isArray(save.ages) ? save.ages : [];
+                    const patterns = Array.isArray(save.patterns) ? save.patterns : [];
                     awaitedKois.push(...save.kois.map((name, i) => ({
                         variety: KOI_VARIETIES.find(v => v.name === name),
-                        age: Number.isFinite(ages[i]) ? Math.min(1, Math.max(0, ages[i])) : 1
+                        age: Number.isFinite(ages[i]) ? Math.min(1, Math.max(0, ages[i])) : 1,
+                        pattern: Number.isInteger(patterns[i]) ? patterns[i] : newPattern()
                     })).filter(koi => koi.variety));
                 }
                 if (Array.isArray(save.found)) {
