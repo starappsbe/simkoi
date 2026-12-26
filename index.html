@@ -965,7 +965,7 @@
         const koiMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const KOI_LENGTH = 1.4;
 
-        const awaitedVarieties = []; // variétés du jardin sauvegardé, pour les koi pas encore revenus
+        const awaitedKois = []; // { variety, age } du jardin sauvegardé, pour les koi pas encore revenus
 
         function koiMesh(variety) {
             const base = new THREE.Color(variety.base);
@@ -1021,7 +1021,8 @@
             if (!starts.length) return;
             const a = pick(starts), options = freeNeighbours(a);
             if (!options.length) return;
-            addKoi(awaitedVarieties.shift() || pick(WILD_VARIETIES), a, pick(options), 1);
+            const { variety, age } = awaitedKois.shift() || { variety: pick(WILD_VARIETIES), age: 1 };
+            addKoi(variety, a, pick(options), age);
         }
 
         // a -> b : segment d'où il part ; age : de 0 (petit) à 1 (adulte)
@@ -1372,7 +1373,7 @@
             const walkerGoal = water ? Math.min(MAX_WALKERS, water * 2, Math.ceil(visitors / 6)) : 0;
             if (kois.length < goal) spawnKoi();
             else if (kois.length > goal) removeKoi(kois[0]);
-            if (kois.length >= goal) awaitedVarieties.length = 0;
+            if (kois.length >= goal) awaitedKois.length = 0;
             if (walkers.length < walkerGoal) spawnWalker();
             else if (walkers.length > walkerGoal) removeWalker(walkers[0]);
             document.getElementById('koi').innerText = kois.length;
@@ -1584,8 +1585,11 @@
 
         // Même contenu dans le navigateur et dans les fichiers exportés
         function serializeSave() {
-            const varieties = [...kois.map(koi => koi.variety), ...awaitedVarieties].map(variety => variety.name);
-            return JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties, found: [...foundVarieties] });
+            const all = [...kois, ...awaitedKois];
+            return JSON.stringify({
+                version: 1, budget, tiles: listTiles(), kois: all.map(koi => koi.variety.name),
+                ages: all.map(koi => Math.round(koi.age * 1000) / 1000), found: [...foundVarieties]
+            });
         }
 
         // Renvoie null si le texte ne contient pas de sauvegarde valide
@@ -1615,7 +1619,12 @@
                 budget = save.budget;
                 // Absent des sauvegardes plus anciennes : les variétés sont alors tirées au hasard
                 if (Array.isArray(save.kois)) {
-                    awaitedVarieties.push(...save.kois.map(name => KOI_VARIETIES.find(v => v.name === name)).filter(Boolean));
+                    // Sans âge enregistré, un koi est adulte
+                    const ages = Array.isArray(save.ages) ? save.ages : [];
+                    awaitedKois.push(...save.kois.map((name, i) => ({
+                        variety: KOI_VARIETIES.find(v => v.name === name),
+                        age: Number.isFinite(ages[i]) ? Math.min(1, Math.max(0, ages[i])) : 1
+                    })).filter(koi => koi.variety));
                 }
                 if (Array.isArray(save.found)) {
                     save.found.filter(name => KOI_VARIETIES.some(v => v.name === name)).forEach(name => foundVarieties.add(name));
@@ -1775,13 +1784,13 @@
             placeTiles(tiles);
         }
 
-        // Offrandes des visiteurs toutes les 5 secondes
+        // Offrandes des visiteurs et sauvegarde (les petits grandissent) toutes les 5 secondes
         setInterval(() => {
             if (visitors > 0 && !readOnly) {
                 budget += income();
                 updateUI();
-                saveGarden();
             }
+            saveGarden();
         }, 5000);
         setInterval(() => { if (populate()) saveGarden(); }, 400);
 
