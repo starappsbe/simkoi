@@ -385,30 +385,44 @@
         ).rotateY(Math.PI / 4);
         const partsMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
-        // Une forme : géométrie, couleur, position [x, y, z], taille [x, y, z], rotation [x, y, z]
+        // Une forme : géométrie, couleur (ou fonction donnant celle d'une facette selon son centre), position [x, y, z], taille [x, y, z], rotation [x, y, z]
         const part = (geometry, color, position, size = [1, 1, 1], rotation = [0, 0, 0]) => ({ geometry, color, position, size, rotation });
 
-        function bake(parts) {
-            const positions = [], colors = [];
+        function bake(parts, material = partsMaterial) {
+            const positions = [], colors = [], softened = [];
             for (const p of parts) {
+                const first = positions.length;
                 const matrix = new THREE.Matrix4().compose(
                     new THREE.Vector3(...p.position),
                     new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.rotation)),
                     new THREE.Vector3(...p.size)
                 );
                 const geometry = (p.geometry.index ? p.geometry.toNonIndexed() : p.geometry.clone()).applyMatrix4(matrix);
-                const color = new THREE.Color(p.color);
                 const source = geometry.attributes.position.array;
+                const facet = typeof p.color === 'function' && p.color;
+                let color = facet ? null : new THREE.Color(p.color);
                 for (let i = 0; i < source.length; i += 3) {
+                    if (facet && i % 9 === 0) {
+                        color = facet(...[0, 1, 2].map(axis => (source[i + axis] + source[i + 3 + axis] + source[i + 6 + axis]) / 3));
+                    }
                     positions.push(source[i], source[i + 1], source[i + 2]);
                     colors.push(color.r, color.g, color.b);
                 }
+                if (p.soft) softened.push([first, positions.length, p.soft]);
             }
             const merged = new THREE.BufferGeometry();
             merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
             merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
             merged.computeVertexNormals();
-            const mesh = new THREE.Mesh(merged, partsMaterial);
+            // Feuillage vaporeux : la lumière suit surtout la rondeur autour d'un centre, peu les facettes
+            const normals = merged.attributes.normal;
+            for (const [from, to, center] of softened) for (let i = from / 3; i < to / 3; i++) {
+                const facet = new THREE.Vector3().fromBufferAttribute(normals, i);
+                const round = new THREE.Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]).sub(center).normalize();
+                facet.multiplyScalar(0.3).add(round).normalize();
+                normals.setXYZ(i, facet.x, facet.y, facet.z);
+            }
+            const mesh = new THREE.Mesh(merged, material);
             mesh.castShadow = true;
             mesh.receiveShadow = true;
             return mesh;
@@ -503,6 +517,21 @@
         };
         const waterGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE).rotateX(-Math.PI / 2);
 
+        // Cerisiers et bambous ondulent au vent, davantage vers la cime
+        const windyMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+        windyMaterial.onBeforeCompile = (shader) => {
+            shader.uniforms.windTime = waterTime;
+            // Pétales et feuilles laissent passer la lumière : même éclat des deux côtés
+            shader.fragmentShader = shader.fragmentShader.replace(/gl_FrontFacing/g, 'true');
+            shader.vertexShader = 'uniform float windTime;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+                `#include <begin_vertex>
+                vec2 rooted = (modelMatrix * vec4(position, 1.0)).xz;
+                float bend = 0.006 * pow(max(position.y - 0.3, 0.0), 2.0);
+                transformed.x += bend * (sin(windTime * 1.1 + rooted.x * 0.5 + rooted.y * 0.3) + 0.4 * sin(windTime * 2.7 + rooted.y * 1.9));
+                transformed.z += bend * sin(windTime * 0.9 + rooted.y * 0.5 - rooted.x * 0.2);`);
+        };
+        const WINDY = ['sakura', 'bamboo'];
+
         // --- COORDONNÉES ---
         const gridToWorld = (g) => g * TILE_SIZE - (MAP_SIZE - TILE_SIZE) / 2;
         const inGrid = (gx, gz) => gx >= 0 && gx < GRID_SIZE && gz >= 0 && gz < GRID_SIZE;
@@ -593,6 +622,94 @@
             return geometry;
         }
 
+        // Tige ou branche effilée qui suit des points, un rayon par point
+        function stem(color, points, radii, sides = 5) {
+            const ring = (i, k) => {
+                const angle = k / sides * Math.PI * 2, [x, y, z] = points[i];
+                return [x + Math.cos(angle) * radii[i], y, z + Math.sin(angle) * radii[i]];
+            };
+            const list = [];
+            for (let i = 0; i + 1 < points.length; i++) for (let k = 0; k < sides; k++) {
+                list.push([ring(i, k), ring(i + 1, k), ring(i + 1, k + 1), ring(i, k + 1)]);
+            }
+            return part(quads(list), color, [0, 0, 0]);
+        }
+
+        // Nuages de fleurs : boules bosselées, aplaties dessous
+        const PUFFS = [1, 2, 3].map(shape => {
+            const geometry = new THREE.IcosahedronGeometry(1, 1), position = geometry.attributes.position;
+            for (let i = 0; i < position.count; i++) {
+                const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+                const bump = 1 + 0.17 * Math.sin(x * 5.1 + shape * 2) * Math.sin(y * 4.3 + shape) + 0.12 * Math.sin(z * 6.2 + shape * 3);
+                position.setXYZ(i, x * bump, y * bump * (y < 0 ? 0.65 : 1), z * bump);
+            }
+            return geometry;
+        });
+        // Floraisons, de l'ombre à la lumière
+        const BLOSSOMS = [[0xee8fb0, 0xffbfd1, 0xffe3ea], [0xf2a9bf, 0xffd3de, 0xfff4f5], [0xdc6590, 0xf594b4, 0xffc6d6]];
+
+        // Un cerisier ; pleureur, ses rameaux fleuris retombent
+        function cherryTree(random, x, z, size, blossom, weeping) {
+            const BARK = 0x5a3d35, [shade, mid, light] = blossom.map(color => new THREE.Color(color));
+            const spread = (amount) => (random() - 0.5) * amount;
+            const low = 1.15 * size, high = 2.6 * size;
+            const petalColor = (cx, y) => {
+                const t = Math.max(0, Math.min(1, (y - low) / (high - low) + spread(0.3)));
+                return t < 0.5 ? shade.clone().lerp(mid, t * 2) : mid.clone().lerp(light, t * 2 - 1);
+            };
+            const at = (dx, y, dz) => [x + dx * size, y * size, z + dz * size];
+            const bend = spread(0.3), bendZ = spread(0.3);
+            const elbow = at(bend, 0.55, bendZ), fork = at(-bend * 0.4, 1.05, -bendZ * 0.4);
+            const parts = [stem(BARK, [at(0, 0, 0), at(bend * 0.3, 0.14, bendZ * 0.3), elbow, fork], [0.24, 0.15, 0.12, 0.1].map(radius => radius * size), 6)];
+            const flecks = [], strands = [], heart = new THREE.Vector3(...at(0, 1.4, 0));
+            const soft = (piece, center) => parts.push(Object.assign(piece, { soft: center }));
+            const puff = (center, radius) => {
+                const middle = new THREE.Vector3(...center).lerp(heart, 0.35);
+                soft(part(pick(PUFFS, random), petalColor, center, [radius, radius * 0.8, radius], [0, random() * 6, 0]), middle);
+                // Petite touffe accolée
+                const turn = random() * 6.28, small = radius * 0.6;
+                soft(part(ROCK, petalColor, [center[0] + Math.cos(turn) * radius * 0.8, center[1] + spread(0.5) * radius, center[2] + Math.sin(turn) * radius * 0.8], [small, small * 0.85, small], [turn, turn, 0]), middle);
+                // Fleurs claires qui débordent du nuage
+                for (let i = 0; i < 12; i++) {
+                    const up = random() * 1.3 - 0.35, angle = random() * 6.28, flat = Math.sqrt(1 - up * up);
+                    const out = new THREE.Vector3(Math.cos(angle) * flat, up, Math.sin(angle) * flat);
+                    const side = new THREE.Vector3(-Math.sin(angle), spread(0.8), Math.cos(angle)).normalize(), top = out.clone().cross(side);
+                    const middle = out.clone().multiply(new THREE.Vector3(1.06, up < 0 ? 0.6 : 0.84, 1.06)).multiplyScalar(radius).add(new THREE.Vector3(...center));
+                    const width = (0.05 + random() * 0.04) * size;
+                    flecks.push([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([a, b]) => middle.clone().addScaledVector(side, a * width).addScaledVector(top, b * width).addScaledVector(out, 0.03).toArray()));
+                }
+            };
+            const crown = at(spread(0.2), weeping ? 2.15 : 2.1, spread(0.2));
+            parts.push(stem(BARK, [fork, crown], [0.08 * size, 0.03 * size]));
+            const start = random() * 6, count = 5;
+            for (let i = 0; i < 3; i++) {
+                const angle = start + i * 2.09;
+                puff([crown[0] + Math.cos(angle) * 0.3 * size, crown[1] + spread(0.25) * size, crown[2] + Math.sin(angle) * 0.3 * size], (0.4 + random() * 0.08) * size);
+            }
+            for (let i = 0; i < count; i++) {
+                const angle = start + i / count * Math.PI * 2 + spread(0.4), reach = 0.6 + random() * 0.2;
+                const tip = at(Math.cos(angle) * reach, 1.5 + random() * 0.4 + (weeping ? 0.25 : 0), Math.sin(angle) * reach);
+                const joint = fork.map((v, axis) => v + (tip[axis] - v) * 0.55 - (axis === 1 ? 0.08 * size : 0));
+                parts.push(stem(BARK, [fork, joint, tip], [0.075, 0.05, 0.025].map(radius => radius * size), 4));
+                puff(tip, (weeping ? 0.36 : 0.36 + random() * 0.12) * size);
+            }
+            if (weeping) for (let i = 0; i < 46; i++) {
+                const angle = i / 46 * Math.PI * 2 + spread(0.15), length = (0.8 + random() * 0.65) * size;
+                const across = [Math.sin(angle), -Math.cos(angle)], steps = 7, from = 1.75 * size + spread(0.3);
+                const point = (t, w) => {
+                    const reach = (0.75 + 0.42 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2)) * size;
+                    return [x + Math.cos(angle) * reach + across[0] * w, from - length * t * t * 0.75 - length * t * 0.25, z + Math.sin(angle) * reach + across[1] * w];
+                };
+                for (let j = 0; j < steps; j++) {
+                    const w = (0.05 - j * 0.003) * size, a = j / steps, b = (j + 1.25) / steps;
+                    strands.push([point(a, 0), point((a + b) / 2, w), point(b, 0), point((a + b) / 2, -w)]);
+                }
+            }
+            soft(part(quads(flecks), (cx, y) => petalColor(cx, y).lerp(random() < 0.5 ? light : mid, 0.6), [0, 0, 0]), heart);
+            if (strands.length) soft(part(quads(strands), () => mid.clone().lerp(random() < 0.3 ? shade : light, random() * 0.7), [0, 0, 0]), new THREE.Vector3(...at(0, -2, 0)));
+            return parts;
+        }
+
         // Une poutre droite entre deux points
         function beam(color, from, to, width, height) {
             const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
@@ -660,41 +777,67 @@
         };
 
         const DECOR = {
+            // Trois cerisiers, ou un vieil arbre (parfois pleureur) et un jeune
             sakura(random) {
-                const parts = [];
-                [[-0.95, -0.7], [0.9, -0.3], [-0.2, 1]].forEach(([tx, tz]) => {
-                    const x = tx + (random() - 0.5) * 0.5, z = tz + (random() - 0.5) * 0.5;
-                    const size = 0.8 + random() * 0.45;
-                    const lean = (random() - 0.5) * 0.35;
-                    parts.push(part(CYLINDER, 0x5a3d35, [x, 0.7 * size, z], [0.13 * size, 1.5 * size, 0.13 * size], [0, 0, lean]));
-                    for (let i = 0; i < 5; i++) {
-                        const angle = i * 1.26 + random(), r = i === 0 ? 0 : 0.55 * size;
-                        const blob = (0.5 + random() * 0.22) * size;
-                        parts.push(part(BLOB, pick([0xffc4d3, 0xffb0c6, 0xffd9e2, 0xf99fba], random),
-                            [x - lean * size + Math.cos(angle) * r, (i === 0 ? 2.05 : 1.6 + random() * 0.3) * size, z + Math.sin(angle) * r],
-                            [blob, blob * 0.8, blob]));
-                    }
+                const parts = [], jitter = () => (random() - 0.5) * 0.4;
+                const blossom = pick(BLOSSOMS, random), old = random() < 0.35, weeping = old && random() < 0.6;
+                const trees = old ? [[-0.25, -0.25, 1.35], [1.15, 1.1, 0.65]] : [[-0.95, -0.75, 0.8 + random() * 0.4], [0.95, -0.35, 0.8 + random() * 0.4], [-0.2, 1, 0.75 + random() * 0.35]];
+                trees.forEach(([x, z, size], i) => {
+                    const tx = x + jitter(), tz = z + jitter();
+                    parts.push(...cherryTree(random, tx, tz, size, blossom, weeping && i === 0));
+                    // Mousse au pied
+                    parts.push(part(BLOB, 0x7d9a4e, [tx, 0, tz], [0.34 * size, 0.07, 0.34 * size]));
                 });
                 // Pétales tombés
-                for (let i = 0; i < 14; i++) {
-                    parts.push(part(BOX, 0xffc4d3, [(random() - 0.5) * 3.6, 0.02, (random() - 0.5) * 3.6], [0.12, 0.02, 0.09], [0, random() * 3, 0]));
+                const fallen = [];
+                for (let i = 0; i < 46; i++) {
+                    const x = (random() - 0.5) * 3.5, z = (random() - 0.5) * 3.5, angle = random() * 6.28, size = 0.04 + random() * 0.05, y = 0.02 + random() * 0.015;
+                    fallen.push([0, 1, 2, 3].map(k => [x + Math.cos(angle + k * Math.PI / 2) * size * (k % 2 ? 0.6 : 1), y, z - Math.sin(angle + k * Math.PI / 2) * size * (k % 2 ? 0.6 : 1)]));
                 }
+                parts.push(part(quads(fallen), () => new THREE.Color(pick(blossom, random)), [0, 0, 0]));
                 return parts;
             },
+            // Cannes à nœuds qui s'arquent à la cime, feuilles en éventail, jeunes pousses
             bamboo(random) {
-                const parts = [];
+                const parts = [], leaves = [], litter = [];
+                const canes = random() < 0.75 ? [0x7fa650, 0x93b45a, 0x6d9646] : [0xd0b04c, 0xdcc062, 0xb9a044]; // vert, ou doré
+                const green = [0x4f8a3a, 0x67a046, 0x85b653, 0x3f7a38].map(color => new THREE.Color(color));
+                const leaf = (list, [x, y, z], angle, length, drop) => {
+                    const dx = Math.cos(angle), dz = Math.sin(angle), w = length * 0.13;
+                    list.push([[x, y, z], [x + dx * length * 0.4 - dz * w, y - drop * 0.25, z + dz * length * 0.4 + dx * w],
+                        [x + dx * length, y - drop, z + dz * length], [x + dx * length * 0.4 + dz * w, y - drop * 0.25, z + dz * length * 0.4 - dx * w]]);
+                };
                 for (let i = 0; i < 13; i++) {
                     const x = ((i % 4) - 1.5) * 0.85 + (random() - 0.5) * 0.5;
                     const z = (Math.floor(i / 4) - 1.4) * 0.9 + (random() - 0.5) * 0.5;
-                    const height = 2.4 + random() * 1.8;
-                    parts.push(part(CYLINDER, pick([0x7fa650, 0x93b45a, 0x6d9646], random), [x, height / 2, z], [0.06, height, 0.06]));
-                    for (let j = 0; j < 4; j++) {
-                        const angle = random() * 6.28;
-                        parts.push(part(CONE, pick([0x5f9440, 0x79aa4c], random),
-                            [x + Math.cos(angle) * 0.25, height * (0.6 + j * 0.13), z + Math.sin(angle) * 0.25],
-                            [0.13, 0.75, 0.05], [Math.sin(angle) * 1.9, 0, -Math.cos(angle) * 1.9]));
+                    const height = 2.5 + random() * 1.9, radius = 0.045 + random() * 0.03;
+                    const heading = random() * 6.28, lean = 0.2 + random() * 0.35;
+                    const at = t => [x + Math.cos(heading) * lean * t ** 3, height * t, z + Math.sin(heading) * lean * t ** 3];
+                    const color = pick(canes, random), joints = [0, 0.35, 0.65, 0.85, 1];
+                    parts.push(stem(color, joints.map(at), joints.map(t => radius * (1 - t * 0.75))));
+                    // Nœuds
+                    const pale = new THREE.Color(color).offsetHSL(0, -0.08, 0.13);
+                    for (let j = 1; j <= 6; j++) {
+                        const t = j * 0.125, r = radius * (1 - t * 0.75) + 0.014, [nx, ny, nz] = at(t);
+                        parts.push(stem(pale, [[nx, ny - 0.02, nz], [nx, ny + 0.02, nz]], [r, r]));
+                    }
+                    // Rameaux feuillus dans la moitié haute
+                    for (let j = 0; j < 8; j++) {
+                        const t = 0.45 + j * 0.078, from = at(t), angle = j * 2.4 + random(), reach = (0.42 - j * 0.03) * (0.8 + random() * 0.4);
+                        const tip = [from[0] + Math.cos(angle) * reach, from[1] + 0.16, from[2] + Math.sin(angle) * reach];
+                        leaves.push([from, [from[0], from[1] + 0.02, from[2]], tip, tip]);
+                        for (let k = 0; k < 5; k++) leaf(leaves, k < 4 ? tip : from.map((v, axis) => (v + tip[axis]) / 2), angle + (k - 1.5) * 0.65, 0.3 + random() * 0.2, 0.1 + random() * 0.2);
                     }
                 }
+                let hue = green[0], facet = 0;
+                parts.push(part(quads(leaves), () => { if (facet++ % 2 === 0) hue = pick(green, random); return hue; }, [0, 0, 0]));
+                // Jeunes pousses et feuilles sèches
+                for (let i = 0; i < 4; i++) {
+                    const x = (random() - 0.5) * 3, z = (random() - 0.5) * 3, height = 0.25 + random() * 0.3;
+                    parts.push(part(CONE, 0x8a6a42, [x, height / 2, z], [0.08, height, 0.08]), part(CONE, 0x9fb35c, [x, height * 0.86, z], [0.035, height * 0.4, 0.035]));
+                }
+                for (let i = 0; i < 40; i++) leaf(litter, [(random() - 0.5) * 3.4, 0.025 + random() * 0.015, (random() - 0.5) * 3.4], random() * 6.28, 0.2 + random() * 0.12, 0);
+                parts.push(part(quads(litter), () => new THREE.Color(pick([0xc2b066, 0xa8985a, 0x8f9a50], random)), [0, 0, 0]));
                 return parts;
             },
             // Sable continu entre jardins voisins, cadre sur le pourtour seulement
@@ -1059,7 +1202,7 @@
             grass.instanceColor.needsUpdate = true;
 
             if (!type) return;
-            const mesh = water ? buildWater(gx, gz) : bake(DECOR[type](seededRandom(seeds[gx][gz]), gx, gz));
+            const mesh = water ? buildWater(gx, gz) : bake(DECOR[type](seededRandom(seeds[gx][gz]), gx, gz), WINDY.includes(type) ? windyMaterial : partsMaterial);
             mesh.position.set(x, 0, z);
             scene.add(mesh);
             meshes[gx][gz] = mesh;
