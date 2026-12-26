@@ -519,13 +519,15 @@
         }
 
         // --- DÉCOR DES CASES ---
-        const BANK_WIDTH = 0.4;
+        const BANK_WIDTH = 0.7;
+        const BANK_OVERHANG = 0.2; // partie du trottoir posée sur la case de terre voisine
         const BANK_TOP = 0.06;
-        const BANK_OFFSET = TILE_SIZE / 2 - BANK_WIDTH / 2;
+        const BANK_OFFSET = TILE_SIZE / 2 + BANK_OVERHANG - BANK_WIDTH / 2; // milieu du trottoir
+        const BRIDGE_END = TILE_SIZE / 2 + BANK_OVERHANG - BANK_WIDTH + 0.05; // le pont s'appuie au bord du trottoir
         const RED = 0xc8372d, WOOD = 0x6b4630, ROOF_COLOR = 0x46505c, STONE = 0x9a9a92;
 
         // Hauteur du tablier d'un pont, à la distance u de son milieu
-        const bridgeHeight = (u) => BANK_TOP + 0.95 * Math.cos(Math.min(1, Math.abs(u) / BANK_OFFSET) * Math.PI / 2);
+        const bridgeHeight = (u) => BANK_TOP + 0.95 * Math.cos(Math.min(1, Math.abs(u) / BRIDGE_END) * Math.PI / 2);
 
         function lantern(x, z) {
             return [
@@ -744,10 +746,10 @@
         function bridgeParts(axis) {
             const parts = [], steps = 13;
             for (let i = 0; i < steps; i++) {
-                const u = -BANK_OFFSET + (i + 0.5) * 2 * BANK_OFFSET / steps;
+                const u = -BRIDGE_END + (i + 0.5) * 2 * BRIDGE_END / steps;
                 const y = bridgeHeight(u);
                 const slope = Math.atan((bridgeHeight(u + 0.05) - bridgeHeight(u - 0.05)) / 0.1);
-                const length = 2 * BANK_OFFSET / steps / Math.cos(slope) + 0.02;
+                const length = 2 * BRIDGE_END / steps / Math.cos(slope) + 0.02;
                 parts.push(part(BOX, i % 2 ? 0xa8693f : 0xb5764a, [0, y - 0.05, u], [1.2, 0.1, length], [-slope, 0, 0]));
                 for (const side of [-1, 1]) {
                     parts.push(part(BOX, RED, [side * 0.62, y + 0.52, u], [0.09, 0.09, length], [-slope, 0, 0]));
@@ -782,11 +784,11 @@
 
             const parts = [];
             const height = BANK_TOP - BED_Y, y = (BANK_TOP + BED_Y) / 2;
-            const PATH = 0xc9bb9b;
+            const PATH = 0xc9bb9b, LENGTH = TILE_SIZE + 2 * BANK_OVERHANG; // les coins extérieurs se rejoignent
             for (const side of [-1, 1]) {
                 const landX = !isWater(gx + side, gz), landZ = !isWater(gx, gz + side);
-                if (landX) parts.push(part(BOX, PATH, [side * BANK_OFFSET, y, 0], [BANK_WIDTH, height, TILE_SIZE]));
-                if (landZ) parts.push(part(BOX, PATH, [0, y - 0.002, side * BANK_OFFSET], [TILE_SIZE, height, BANK_WIDTH]));
+                if (landX) parts.push(part(BOX, PATH, [side * BANK_OFFSET, y, 0], [BANK_WIDTH, height, LENGTH]));
+                if (landZ) parts.push(part(BOX, PATH, [0, y - 0.002, side * BANK_OFFSET], [LENGTH, height, BANK_WIDTH]));
                 for (const sz of [-1, 1]) {
                     if (isWater(gx + side, gz) && isWater(gx, gz + sz) && isShore(gx, gz, side, sz)) {
                         parts.push(part(BOX, PATH, [side * BANK_OFFSET, y, sz * BANK_OFFSET], [BANK_WIDTH, height, BANK_WIDTH]));
@@ -795,7 +797,7 @@
                 // Galets au pied des rives
                 for (let i = 0; i < 4; i++) {
                     const along = (random() - 0.5) * 3, size = 0.1 + random() * 0.13, color = pick([0x8b8d88, 0x757a78, 0xa7a498], random);
-                    const position = i % 2 ? [side * 1.52, WATER_Y, along] : [along, WATER_Y, side * 1.52];
+                    const position = i % 2 ? [side * 1.42, WATER_Y, along] : [along, WATER_Y, side * 1.42];
                     if (i % 2 ? landX : landZ) parts.push(part(ROCK, color, position, [size, size * 0.8, size], [0, along * 5, 0]));
                 }
             }
@@ -1429,6 +1431,145 @@
             return places;
         }
 
+        // Formes des personnages ; ils mesurent environ 0,9 et regardent vers +z
+        const HEAD = new THREE.SphereGeometry(1, 12, 8);
+        const PETAL = new THREE.OctahedronGeometry(1, 0);
+        const HAIR = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.56); // calotte
+        const TUBE = new THREE.CylinderGeometry(1, 1, 1, 14);
+        const SLEEVE = new THREE.CylinderGeometry(0.5, 1, 1, 8);
+        const SHADE = new THREE.ConeGeometry(1, 1, 14);
+        const lathe = (points) => new THREE.LatheGeometry(points.map(p => new THREE.Vector2(...p)), 14);
+        const KIMONO = lathe([[0.02, 0.05], [0.15, 0.05], [0.142, 0.2], [0.112, 0.36], [0.1, 0.44], [0.122, 0.55], [0.1, 0.61], [0.04, 0.645]]);
+        const HAKAMA = lathe([[0.02, 0.06], [0.185, 0.06], [0.16, 0.22], [0.108, 0.42], [0.1, 0.44]]);
+        const SHOULDER = 0.58; // hauteur autour de laquelle les bras se balancent
+
+        const KIMONO_COLORS = [ // tissu, ceinture, motif
+            [0xb8324a, 0xf0c75e, 0xffe3e8], [0x35558a, 0xe9e2d0, 0x9cc4e8], [0x6a4c93, 0xf2b8c6, 0xe6d3f5], [0x2f7d6b, 0xf3d9a4, 0xc9ecd9],
+            [0xd98a2b, 0x7a2e3a, 0xfff0cf], [0xe58fa8, 0x5b3a6e, 0xffffff], [0xf1ead9, 0xb8324a, 0xe07a8f], [0x7fb0c9, 0x2c3e66, 0xffffff]
+        ];
+        const HAORI_COLORS = [ // veste, pantalon large, ceinture
+            [0x3d4a5c, 0x23262e, 0xd9d2c0], [0x5c6b4a, 0x3a3a34, 0xe3d3a8], [0x7a4a35, 0x2e2a2c, 0xe9dcc2], [0x4a4a55, 0x6b6f7a, 0xf0ece2], [0x274a5e, 0x9a9384, 0xffffff]
+        ];
+
+        // Renvoie { limbs, body } : les membres, avec leur balancement (kind, side), et le reste du corps
+        function walkerParts(child) {
+            const limbs = [], body = [];
+            const haori = Math.random() < 0.4;
+            const [cloth, sash, accent] = haori ? pick(HAORI_COLORS) : pick(KIMONO_COLORS);
+            const skin = pick([0xf6d5b4, 0xf0c7a0, 0xdfae86]);
+            const hair = pick([0x1f191d, 0x2b2226, 0x3a2a26, child ? 0x2b2226 : 0x8d8a8c]);
+            const parasol = !haori && Math.random() < 0.4;
+            const hat = !parasol && Math.random() < 0.4;
+
+            // Corps, un peu plus large que profond
+            const depth = 0.84;
+            body.push(part(KIMONO, cloth, [0, 0, 0], [1, 1, depth]));
+            if (haori) {
+                body.push(part(HAKAMA, sash, [0, 0, 0], [1, 1, depth]), part(TUBE, accent, [0, 0.435, 0], [0.108, 0.035, 0.108 * depth]));
+                // Pli du pantalon
+                body.push(part(BOX, 0x15161a, [0, 0.22, 0.128], [0.008, 0.3, 0.012], [-0.24, 0, 0]));
+            } else {
+                body.push(
+                    part(TUBE, sash, [0, 0.425, 0], [0.116, 0.1, 0.116 * depth]),
+                    part(TUBE, accent, [0, 0.425, 0], [0.119, 0.018, 0.119 * depth]),
+                    // Nœud de la ceinture, dans le dos
+                    part(BOX, sash, [0, 0.45, -0.115], [0.13, 0.1, 0.05]),
+                    part(BOX, sash, [0, 0.36, -0.12], [0.07, 0.13, 0.025], [0.15, 0, 0]),
+                    part(TUBE, accent, [0, 0.062, 0], [0.153, 0.024, 0.153 * depth])
+                );
+                // Fleurs sur le bas du kimono
+                const turn = Math.random();
+                for (let i = 0; i < 9; i++) {
+                    const angle = (i + turn) / 9 * Math.PI * 2, y = 0.12 + (i % 3) * 0.065, r = 0.15 - (y - 0.08) * 0.1;
+                    body.push(part(PETAL, accent, [Math.sin(angle) * r, y, Math.cos(angle) * r * depth], [0.018, 0.018, 0.018]));
+                }
+            }
+            // Col croisé
+            for (const side of [-1, 1]) {
+                body.push(part(BOX, haori ? accent : 0xfffaf2, [side * 0.028, 0.575, 0.087], [0.02, 0.13, 0.014], [-0.22, 0, side * -0.42]));
+            }
+
+            // Tête
+            body.push(
+                part(TUBE, skin, [0, 0.655, 0], [0.034, 0.06, 0.034]),
+                part(HEAD, skin, [0, 0.755, 0], [0.092, 0.1, 0.09]),
+                part(HAIR, hair, [0, 0.765, -0.012], [0.102, 0.105, 0.1], [-0.42, 0, 0])
+            );
+            for (const side of [-1, 1]) {
+                body.push(
+                    part(ROCK, 0x241a1e, [side * 0.034, 0.752, 0.084], [0.011, 0.015, 0.008]),
+                    part(ROCK, 0xf0a08f, [side * 0.054, 0.728, 0.07], [0.014, 0.009, 0.008]),
+                    part(PETAL, skin, [side * 0.092, 0.75, 0], [0.014, 0.022, 0.016])
+                );
+            }
+            if (hat) {
+                body.push(part(SHADE, 0xd9b971, [0, 0.875, 0], [0.21, 0.12, 0.21]), part(TUBE, 0xb8934e, [0, 0.818, 0], [0.212, 0.008, 0.212]));
+            } else if (haori) {
+                body.push(part(BLOB, hair, [0, 0.865, -0.045], [0.026, 0.028, 0.04]));
+            } else {
+                // Chignon, épingle et fleur
+                body.push(
+                    part(BLOB, hair, [0, 0.855, -0.06], [0.055, 0.05, 0.055]),
+                    part(BOX, 0xe8c35a, [0, 0.87, -0.06], [0.17, 0.009, 0.009], [0, 0, 0.25]),
+                    part(ROCK, sash, [0.075, 0.82, 0.02], [0.026, 0.026, 0.026])
+                );
+            }
+
+            for (const side of [-1, 1]) {
+                // Sandale et chaussette
+                limbs.push({ kind: 'foot', side, ...part(BOX, 0x7a4b2e, [side * 0.055, 0.012, 0.02], [0.06, 0.024, 0.13]) });
+                limbs.push({ kind: 'foot', side, ...part(BLOB, 0xffffff, [side * 0.055, 0.045, 0.025], [0.026, 0.035, 0.055]) });
+                if (parasol && side === 1) continue;
+                limbs.push({ kind: 'arm', side, ...part(SLEEVE, cloth, [side * 0.142, 0.475, 0], [0.048, 0.23, 0.07], [0, 0, side * 0.24]) });
+                limbs.push({ kind: 'arm', side, ...part(ROCK, skin, [side * 0.172, 0.35, 0.005], [0.024, 0.032, 0.026]) });
+            }
+            if (parasol) {
+                // Le bras droit, immobile, tient l'ombrelle
+                const color = pick([0xc23b4e, 0xe9dcc2, 0x5a4a8a, 0xe58fa8]);
+                body.push(
+                    part(SLEEVE, cloth, [0.13, 0.52, 0.06], [0.045, 0.17, 0.065], [-1.25, 0, 0.1]),
+                    part(ROCK, skin, [0.135, 0.545, 0.15], [0.024, 0.028, 0.026]),
+                    part(TUBE, 0x6b4630, [0.135, 0.78, 0.15], [0.008, 0.56, 0.008]),
+                    part(SHADE, color, [0.1, 1.05, 0.08], [0.27, 0.12, 0.27]),
+                    part(TUBE, 0xfff6e6, [0.1, 0.988, 0.08], [0.273, 0.01, 0.273]),
+                    part(TUBE, 0x3a2a26, [0.1, 1.115, 0.08], [0.014, 0.04, 0.014])
+                );
+            }
+            return { limbs, body };
+        }
+
+        const vertexCount = ({ geometry }) => (geometry.index || geometry.attributes.position).count; // une fois fusionnée
+
+        // Le bas du visage, tourné vers le sol, serait trop sombre : on l'éclaire comme s'il faisait face
+        function lightenFace(geometry, parts) {
+            const { position, normal } = geometry.attributes;
+            const face = parts.findIndex(p => p.geometry === HEAD), center = new THREE.Vector3(...parts[face].position);
+            const start = parts.slice(0, face).reduce((sum, p) => sum + vertexCount(p), 0);
+            const n = new THREE.Vector3();
+            for (let i = start; i < start + vertexCount(parts[face]); i++) {
+                n.fromBufferAttribute(position, i).sub(center);
+                n.y = Math.max(0.03, n.y);
+                n.normalize();
+                normal.setXYZ(i, n.x, n.y, n.z);
+            }
+        }
+
+        // Avance les pieds et balance les bras. Les membres sont au début du mesh : eux seuls sont mis à jour.
+        function animateWalker({ mesh, limbs, rest, phase }) {
+            const position = mesh.geometry.attributes.position;
+            for (const { kind, side, start, end } of limbs) {
+                const swing = Math.sin(phase) * side;
+                const lift = kind === 'foot' ? Math.max(0, Math.cos(phase) * side) * 0.035 : 0;
+                const angle = swing * 0.5, cos = Math.cos(angle), sin = Math.sin(angle);
+                for (let i = start; i < end; i++) {
+                    const y = rest[i * 3 + 1], z = rest[i * 3 + 2];
+                    if (kind === 'foot') position.setXYZ(i, rest[i * 3], y + lift, z + swing * 0.075);
+                    else position.setXYZ(i, rest[i * 3], SHOULDER + (y - SHOULDER) * cos - z * sin, (y - SHOULDER) * sin + z * cos);
+                }
+            }
+            position.needsUpdate = true;
+        }
+
         function spawnWalker() {
             const starts = [];
             grid.forEach((column, gx) => column.forEach((type, gz) => {
@@ -1436,20 +1577,26 @@
                 for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (isShore(gx, gz, sx, sz)) starts.push({ gx, gz, sx, sz });
             }));
             if (!starts.length) return;
-            const at = pick(starts);
-            const kimono = pick([0xb8324a, 0x35558a, 0x6a4c93, 0x2f7d6b, 0xd98a2b, 0xe58fa8, 0x4a4a55]);
-            const mesh = bake([
-                part(CONE, kimono, [0, 0.33, 0], [0.2, 0.66, 0.2]),
-                part(CYLINDER, 0xf3d9a4, [0, 0.36, 0], [0.13, 0.08, 0.13]),
-                part(BOX, kimono, [0, 0.45, 0], [0.4, 0.14, 0.13]),
-                part(BLOB, 0xf2cda8, [0, 0.68, 0], [0.11, 0.12, 0.11]),
-                Math.random() < 0.6
-                    ? part(CONE, 0xd9b971, [0, 0.8, 0], [0.25, 0.15, 0.25])
-                    : part(BLOB, 0x2b2226, [0, 0.74, -0.03], [0.125, 0.1, 0.125])
-            ]);
+            const free = starts.filter(p => walkers.every(({ mesh }) => Math.hypot(mesh.position.x - placeX(p), mesh.position.z - placeZ(p)) > 0.6));
+            const at = pick(free.length ? free : starts);
+            const child = Math.random() < 0.2;
+            const { limbs, body } = walkerParts(child);
+            const mesh = bake([...limbs, ...body]);
+            lightenFace(mesh.geometry, [...limbs, ...body]);
+            let count = 0;
+            for (const limb of limbs) {
+                limb.start = count;
+                count += vertexCount(limb);
+                limb.end = count;
+            }
+            mesh.geometry.attributes.position.updateRange.count = count * 3;
+            const rest = mesh.geometry.attributes.position.array.slice(0, count * 3);
+            const size = child ? 0.66 : 0.95 + Math.random() * 0.12;
+            mesh.scale.setScalar(size);
             mesh.position.set(placeX(at), BANK_TOP, placeZ(at));
             scene.add(mesh);
-            walkers.push({ mesh, at, next: null, previous: null, speed: 0.6 + Math.random() * 0.4, phase: Math.random() * 6 });
+            walkers.push({ mesh, limbs, rest, size, at, next: null, after: null, previous: null, speed: 0.6 + Math.random() * 0.4,
+                pace: 0, dx: 0, dz: 0, waited: 0, hurry: 0, phase: Math.random() * 6 });
         }
 
         function removeWalker(walker) {
@@ -1466,32 +1613,82 @@
             }).forEach(removeWalker);
         }
 
+        // On marche à droite : les promeneurs qui se croisent passent côte à côte
+        const LANE = 0.19;
+
+        function choosePlace(at, previous) {
+            const places = nextPlaces(at);
+            const forward = places.filter(p => !previous || !samePlace(p, previous));
+            return places.length ? pick(forward.length ? forward : places) : null;
+        }
+
+        // Décalage vers la droite quand on va de from à to
+        function laneOffset(from, to) {
+            const dx = Math.sign(Math.round((placeX(to) - placeX(from)) * 100)), dz = Math.sign(Math.round((placeZ(to) - placeZ(from)) * 100));
+            return [-dz * LANE, dx * LANE];
+        }
+
+        // Point à atteindre : à un virage, le croisement de la file actuelle et de la suivante
+        function walkerTarget({ at, next, after }) {
+            const [x, z] = laneOffset(at, next);
+            const [turnX, turnZ] = after ? laneOffset(next, after) : [0, 0];
+            return [placeX(next) + (x || turnX), placeZ(next) + (z || turnZ)];
+        }
+
+        // Allure possible sans bousculer celui qui est devant
+        function walkerPace(walker, dt) {
+            walker.hurry = Math.max(0, walker.hurry - dt);
+            let pace = walker.speed, mustWait = false;
+            for (const other of walkers) {
+                if (other === walker) continue;
+                const x = other.mesh.position.x - walker.mesh.position.x, z = other.mesh.position.z - walker.mesh.position.z;
+                const ahead = x * walker.dx + z * walker.dz, aside = Math.abs(x * walker.dz - z * walker.dx);
+                if (ahead <= 0 || ahead > 0.55 || aside > 0.27) continue;
+                if (walker.dx * other.dx + walker.dz * other.dz > 0.5) pace = Math.min(pace, ahead < 0.42 ? other.pace * 0.7 : other.pace);
+                else mustWait = true;
+            }
+            if (!mustWait || walker.hurry > 0) {
+                walker.waited = 0;
+                return pace;
+            }
+            // Si chacun attend l'autre, l'un des deux finit par passer
+            if ((walker.waited += dt) > 1 + walker.speed) walker.hurry = 1.5;
+            return 0;
+        }
+
         function updateWalker(walker, dt) {
             if (!walker.next) {
-                const places = nextPlaces(walker.at);
-                const forward = places.filter(p => !walker.previous || !samePlace(p, walker.previous));
-                walker.next = pick(forward.length ? forward : places);
+                // Le chemin prévu a pu disparaître entre-temps
+                const planned = walker.after && nextPlaces(walker.at).some(p => samePlace(p, walker.after));
+                walker.next = planned ? walker.after : choosePlace(walker.at, walker.previous);
+                walker.after = choosePlace(walker.next, walker.at);
             }
             const { at, next, mesh } = walker;
-            const dx = placeX(next) - mesh.position.x, dz = placeZ(next) - mesh.position.z;
-            const distance = Math.hypot(dx, dz), step = walker.speed * dt;
-            if (distance <= step) {
-                mesh.position.set(placeX(next), BANK_TOP, placeZ(next));
+            const [targetX, targetZ] = walkerTarget(walker);
+            const dx = targetX - mesh.position.x, dz = targetZ - mesh.position.z;
+            const distance = Math.hypot(dx, dz);
+            if (distance > 0.001) [walker.dx, walker.dz] = [dx / distance, dz / distance];
+            walker.pace += (walkerPace(walker, dt) - walker.pace) * Math.min(1, dt * 8);
+            const step = walker.pace * dt;
+            if (distance <= Math.max(step, 0.001)) {
+                mesh.position.x = targetX;
+                mesh.position.z = targetZ;
                 walker.previous = at;
                 walker.at = next;
                 walker.next = null;
                 return;
             }
-            mesh.position.x += dx / distance * step;
-            mesh.position.z += dz / distance * step;
+            mesh.position.x += walker.dx * step;
+            mesh.position.z += walker.dz * step;
             const angle = Math.atan2(dx, dz) - mesh.rotation.y;
             mesh.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 8);
 
             // Sur un pont, suivre l'arche
             const onBridge = at.gx === next.gx && at.gz === next.gz && ((at.sx === 0 && next.sx === 0) || (at.sz === 0 && next.sz === 0));
             const fromMiddle = at.sx === 0 ? mesh.position.z - gridToWorld(at.gz) : mesh.position.x - gridToWorld(at.gx);
-            walker.phase += dt * 9;
-            mesh.position.y = (onBridge ? bridgeHeight(fromMiddle) : BANK_TOP) + Math.abs(Math.sin(walker.phase)) * 0.03;
+            walker.phase += dt * walker.pace * 10 / walker.size;
+            mesh.position.y = (onBridge ? bridgeHeight(fromMiddle) : BANK_TOP) + Math.abs(Math.cos(walker.phase)) * 0.02;
+            animateWalker(walker);
         }
 
         // --- IDENTIFICATION DES KOI ---
