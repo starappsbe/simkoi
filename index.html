@@ -231,14 +231,14 @@
             #toolbar small { font-size: 10px; }
             #varieties { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 116px); }
             #message { top: 98px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; text-align: center; }
-            body.read-only #message { top: 144px; }
+            body.read-only #message, body.editing #message { top: 144px; }
         }
         @media (min-width: 560px) and (max-width: 760px), (min-width: 560px) and (max-height: 500px) {
             .stat { flex: none; }
             #ui button { flex: 1; }
             #toolbar { grid-template-columns: repeat(10, 1fr); }
             #message { top: 64px; }
-            body.read-only #message { top: 110px; }
+            body.read-only #message, body.editing #message { top: 112px; }
         }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -254,6 +254,9 @@
         <div class="stat"><span>🐟 <span class="wide">Koi :</span></span> <strong id="koi"></strong></div>
         <button id="varieties-toggle" aria-controls="varieties" aria-expanded="false" onclick="toggleVarieties()">🎏 Variétés</button>
         <button id="share" class="owner-only" onclick="shareGarden()">🔗 Partager</button>
+        <button class="edit-only" onclick="exportSave()">💾 Exporter</button>
+        <button class="edit-only" onclick="document.getElementById('import-file').click()">📂 Importer</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden onchange="importSave(this)">
         <button class="edit-only" onclick="newGarden()">🔄 Nouveau jardin</button>
         <button id="edit" class="owner-only" onclick="setEditing(!editing)">✏️ Modifier</button>
         <div id="shared-banner">
@@ -1491,11 +1494,26 @@
             return tiles;
         }
 
+        // Même contenu dans le navigateur et dans les fichiers exportés
+        function serializeSave() {
+            const varieties = [...kois.map(koi => koi.variety), ...awaitedVarieties].map(variety => variety.name);
+            return JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties });
+        }
+
+        // Renvoie null si le texte ne contient pas de sauvegarde valide
+        function parseSave(text) {
+            const save = JSON.parse(text);
+            if (!save || save.version !== 1 || !Number.isFinite(save.budget) || !Array.isArray(save.tiles)) return null;
+            const valid = save.tiles.every(t => Array.isArray(t)
+                && Number.isInteger(t[0]) && Number.isInteger(t[1]) && inGrid(t[0], t[1])
+                && TILE_TYPES.includes(t[2]) && Number.isInteger(t[3]));
+            return valid ? save : null;
+        }
+
         function saveGarden() {
             if (readOnly) return;
-            const varieties = [...kois.map(koi => koi.variety), ...awaitedVarieties].map(variety => variety.name);
             try {
-                localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties }));
+                localStorage.setItem(SAVE_KEY, serializeSave());
             } catch (err) {
                 console.warn('Sauvegarde impossible :', err);
             }
@@ -1504,12 +1522,8 @@
         // Renvoie false s'il n'y a pas de sauvegarde valide
         function loadGarden() {
             try {
-                const save = JSON.parse(localStorage.getItem(SAVE_KEY));
-                if (!save || save.version !== 1 || !Number.isFinite(save.budget) || !Array.isArray(save.tiles)) return false;
-                const valid = save.tiles.every(t => Array.isArray(t)
-                    && Number.isInteger(t[0]) && Number.isInteger(t[1]) && inGrid(t[0], t[1])
-                    && TILE_TYPES.includes(t[2]) && Number.isInteger(t[3]));
-                if (!valid) return false;
+                const save = parseSave(localStorage.getItem(SAVE_KEY));
+                if (!save) return false;
                 budget = save.budget;
                 // Absent des sauvegardes plus anciennes : les variétés sont alors tirées au hasard
                 if (Array.isArray(save.kois)) {
@@ -1526,6 +1540,41 @@
         function newGarden() {
             if (!confirm('Effacer le jardin actuel et recommencer ?')) return;
             try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* stockage indisponible */ }
+            location.reload();
+        }
+
+        // --- EXPORT / IMPORT DE LA SAUVEGARDE (fichier JSON) ---
+        function exportSave() {
+            const url = URL.createObjectURL(new Blob([serializeSave()], { type: 'application/json' }));
+            const link = document.createElement('a');
+            const now = new Date();
+            const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+            link.href = url;
+            link.download = `simkoi-${date}.json`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            showMessage('💾 Sauvegarde exportée');
+        }
+
+        async function importSave(input) {
+            const file = input.files[0];
+            input.value = ''; // permet de choisir à nouveau le même fichier
+            if (!file) return;
+            let save = null;
+            try {
+                save = parseSave(await file.text());
+            } catch (err) {
+                console.warn('Fichier illisible :', err);
+            }
+            if (!save) return alert("Ce fichier n'est pas une sauvegarde SimKoi valide. Votre jardin n'a pas changé.");
+            if (!confirm('Remplacer le jardin actuel par celui du fichier ?')) return;
+            try {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+            } catch (err) {
+                console.warn('Import impossible :', err);
+                return alert("Import impossible : le navigateur refuse d'enregistrer la sauvegarde.");
+            }
+            readOnly = true; // l'ancien jardin ne doit plus être sauvegardé avant le rechargement
             location.reload();
         }
 

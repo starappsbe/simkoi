@@ -52,6 +52,11 @@ Sur écran tactile :
 
 Le jardin est sauvegardé automatiquement dans votre navigateur, avec les variétés de ses koi. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
 
+Pour conserver une copie ou reprendre la partie sur un autre appareil, passez en mode édition :
+
+- **💾 Exporter** télécharge la sauvegarde complète (budget, cases et variétés des koi) dans un fichier `simkoi-AAAA-MM-JJ.json`.
+- **📂 Importer** remplace le jardin actuel par celui d'un fichier exporté, après confirmation.
+
 ### Partage
 
 Le bouton **🔗 Partager** copie un lien vers votre jardin tel qu'il est à cet instant. Ceux qui l'ouvrent peuvent le regarder, mais pas le modifier, et leur propre jardin est conservé. Le jardin est contenu dans le lien lui-même : si vous le changez ensuite, partagez un nouveau lien.
