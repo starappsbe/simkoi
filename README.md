@@ -34,9 +34,11 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 
 ### Croisement des koi
 
-Quand deux koi adultes se croisent dans un étang (au moins 2 × 2 cases d'eau), ils ont parfois un petit, qui devient adulte en une minute et demie. Si le jardin est complet, il prend la place d'un ancien koi, en épargnant autant que possible le dernier représentant d'une variété.
+Quand deux koi adultes se croisent dans un étang (au moins 2 × 2 cases d'eau), ils ont parfois un petit, qui devient adulte en une minute et demie. Si le jardin est complet, il prend la place d'un koi de la variété la plus nombreuse, jamais d'un de ses parents.
 
-Le petit hérite de la variété d'un de ses parents. Certains couples donnent aussi, une fois sur quatre, un hybride qui ne s'obtient que de cette façon :
+Vous pouvez aussi choisir les parents, dans un étang ou non : touchez un koi adulte, puis **💞 Croiser**, puis un second adulte, et confirmez (300 ¥). C'est possible en mode lecture comme en mode édition.
+
+Le petit hérite de la variété d'un de ses parents. Certains couples donnent aussi un hybride, qui ne s'obtient que de cette façon : une fois sur quatre pour une naissance spontanée, une fois sur deux si vous avez choisi les parents.
 
 | Parents | Hybride |
 | --- | --- |
@@ -45,6 +47,10 @@ Le petit hérite de la variété d'un de ses parents. Certains couples donnent a
 | Showa × Yamabuki ogon | Kin showa |
 | Tancho × Showa | Tancho showa |
 | Sanke × Benigoi | Aka sanke |
+| Showa × Benigoi | Hi utsuri |
+| Tancho × Sanke | Tancho sanke |
+
+Ces variétés existent réellement, mais leurs parentés sont simplifiées pour le jeu.
 
 Il n'y a pas de naissance dans un jardin partagé.
 

@@ -135,6 +135,32 @@
             font-size: 14px;
             color: #ffb7c5;
         }
+        #koi-label button {
+            display: block;
+            min-height: 40px;
+            margin: 6px auto 2px;
+            pointer-events: auto;
+        }
+        #breeding {
+            display: none;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            box-sizing: border-box;
+            width: 400px;
+            max-width: calc(100vw - 16px);
+            padding: 12px 16px;
+            font-size: 14px;
+            line-height: 1.4;
+            text-align: center;
+            background: rgba(43, 32, 38, 0.94);
+        }
+        body.breeding #breeding { display: block; }
+        body.breeding #toolbar { display: none; }
+        #breeding strong { color: #ffb7c5; }
+        #breeding small { display: block; font-size: 12px; }
+        #breeding div { display: flex; gap: 8px; margin-top: 10px; }
+        #breeding button { flex: 1; min-height: 44px; }
         #varieties {
             display: none;
             top: 15px;
@@ -149,6 +175,9 @@
         body.show-varieties #varieties { display: block; }
         body.show-varieties #controls-hint { display: none; }
         #varieties header {
+            position: sticky;
+            top: -12px; /* garde le bouton de fermeture visible quand la liste défile */
+            background: #2b2026;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -230,6 +259,7 @@
             #toolbar button { min-width: 0; min-height: 48px; padding: 2px 0; font-size: 10px; line-height: 1.25; }
             #toolbar .icon { display: block; font-size: 16px; }
             #toolbar small { font-size: 10px; }
+            #breeding { bottom: 8px; }
             #varieties { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 116px); }
             #message { top: 98px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; text-align: center; }
             body.read-only #message, body.editing #message { top: 144px; }
@@ -288,6 +318,13 @@
     <div id="koi-label" class="panel" role="status"></div>
     <div id="message" class="panel" role="status"></div>
     <div id="toolbar" class="panel edit-only"></div>
+    <section id="breeding" class="panel" aria-label="Croisement de koi">
+        <span id="breeding-text" role="status"></span>
+        <div>
+            <button onclick="stopBreeding()">Annuler</button>
+            <button id="breed" class="active" onclick="breed()"></button>
+        </div>
+    </section>
     <section id="varieties" class="panel" aria-labelledby="varieties-title">
         <header>
             <h2 id="varieties-title">🎏 Variétés de koi</h2>
@@ -958,7 +995,9 @@
             { name: 'Hariwake', description: 'Blanc à taches dorées', base: 0xfffaf0, spots: [0xffb22e], amount: 0.5, parents: ['Kohaku', 'Yamabuki ogon'] },
             { name: 'Kin showa', description: 'Noir à taches dorées', base: 0x2a2a30, spots: [0xffb22e], amount: 0.55, parents: ['Showa', 'Yamabuki ogon'] },
             { name: 'Tancho showa', description: 'Noir et blanc, une tache rouge sur la tête', base: 0x2a2a30, spots: [0xfffaf0], amount: 0.55, crown: 0xe8281c, parents: ['Tancho', 'Showa'] },
-            { name: 'Aka sanke', description: 'Rouge à taches noires', base: 0xe8401c, spots: [0x22222a], amount: 0.4, parents: ['Sanke', 'Benigoi'] }
+            { name: 'Aka sanke', description: 'Rouge à taches noires', base: 0xe8401c, spots: [0x22222a], amount: 0.4, parents: ['Sanke', 'Benigoi'] },
+            { name: 'Hi utsuri', description: 'Noir à taches rouge orangé', base: 0x2a2a30, spots: [0xf0501c], amount: 0.48, parents: ['Showa', 'Benigoi'] },
+            { name: 'Tancho sanke', description: 'Blanc à taches noires, une tache rouge sur la tête', base: 0xfffaf0, spots: [0x22222a], amount: 0.42, crown: 0xe8281c, parents: ['Tancho', 'Sanke'] }
         ];
         const WILD_VARIETIES = KOI_VARIETIES.filter(variety => !variety.parents);
         const foundVarieties = new Set(); // noms des variétés déjà obtenues dans ce jardin
@@ -1037,6 +1076,7 @@
             placeKoi(koi);
             scene.add(koi.mesh);
             kois.push(koi);
+            return koi;
         }
 
         function removeKoi(koi) {
@@ -1045,6 +1085,16 @@
             koi.mesh.geometry.dispose();
             kois.splice(kois.indexOf(koi), 1);
             if (koi === identified) identifyKoi(null);
+            if (breeding && (koi === breeding.first || koi === breeding.second)) stopBreeding();
+        }
+
+        // Koi qui cède sa place : le plus ancien de la variété la plus nombreuse.
+        // Ni ceux à garder, ni ceux que le joueur est en train de croiser ; null s'il n'y en a pas d'autre.
+        function koiToRemove(kept = []) {
+            const count = (koi) => kois.filter(other => other.variety === koi.variety).length;
+            const chosen = breeding ? [breeding.first, breeding.second] : [];
+            return kois.filter(koi => !kept.includes(koi) && !chosen.includes(koi))
+                .reduce((best, koi) => best && count(best) >= count(koi) ? best : koi, null);
         }
 
         // Retire les koi dont l'eau a disparu
@@ -1120,13 +1170,16 @@
         }
 
         // --- CROISEMENT DES KOI ---
-        // Deux adultes qui se croisent dans un étang ont parfois un petit.
+        // Deux adultes qui se croisent dans un étang ont parfois un petit. Le joueur peut aussi choisir
+        // deux adultes et payer un croisement, qui a plus de chances de donner un hybride.
         const ADULT_SECONDS = 90;    // durée de croissance d'un petit
         const BREED_REST = 60;       // repos d'un parent après une naissance
         const BIRTH_INTERVAL = 30;   // délai minimal entre deux naissances dans le jardin
         const BREED_DISTANCE = 2.5;
         const BREED_CHANCE = 0.15;   // par seconde, pour deux koi proches
         const HYBRID_CHANCE = 0.25;  // quand les parents peuvent donner un hybride
+        const PAID_HYBRID_CHANCE = 0.5;
+        const BREED_COST = 300;
         let birthDelay = BIRTH_INTERVAL, breedClock = 0;
 
         // Un étang : au moins un carré de 2 × 2 cases d'eau
@@ -1136,36 +1189,37 @@
                 isWater(gx, gz) && isWater(gx + dx, gz) && isWater(gx, gz + dz) && isWater(gx + dx, gz + dz)));
         }
 
-        function childVariety(mother, father) {
+        // Hybride que deux koi peuvent donner, s'il y en a un
+        function hybridOf(mother, father) {
             const names = [mother.variety.name, father.variety.name];
-            const hybrid = KOI_VARIETIES.find(({ parents }) => parents && parents.every(name => names.includes(name)));
-            return hybrid && Math.random() < HYBRID_CHANCE ? hybrid : pick([mother, father]).variety;
+            return KOI_VARIETIES.find(({ parents }) => parents && parents.every(name => names.includes(name)));
         }
 
-        // Le koi qui laisse sa place : le plus ancien, si possible sans faire disparaître sa variété
-        function koiToReplace(parents) {
-            const others = kois.filter(koi => !parents.includes(koi));
-            return others.find(koi => kois.some(k => k !== koi && k.variety === koi.variety)) || others[0];
-        }
-
-        // Renvoie false s'il n'y a pas de place pour le petit
-        function giveBirth(mother, father) {
-            const a = [mother.a, mother.b, father.a, father.b].flatMap(p => freeNeighbours(p)).find(p => freeNeighbours(p).length);
-            if (a === undefined) return false;
+        // Renvoie le petit, ou null s'il n'y a pas de place pour lui
+        function giveBirth(mother, father, hybridChance) {
+            // Au plus près d'un des parents
+            const distance = (p) => Math.min(...[mother, father].map(({ mesh }) =>
+                Math.hypot(pointX(p) - mesh.position.x, pointZ(p) - mesh.position.z)));
+            let a = null;
+            for (let p = 0; p < POINTS * POINTS; p++) {
+                if (pointInWater(p) && !reserved.has(p) && freeNeighbours(p).length && (a === null || distance(p) < distance(a))) a = p;
+            }
+            if (a === null) return null;
             if (kois.length >= koiGoal()) {
-                const leaving = koiToReplace([mother, father]);
-                if (!leaving) return false;
+                const leaving = koiToRemove([mother, father]);
+                if (!leaving) return null;
                 removeKoi(leaving);
             }
-            const variety = childVariety(mother, father);
+            const hybrid = hybridOf(mother, father);
+            const variety = hybrid && Math.random() < hybridChance ? hybrid : pick([mother, father]).variety;
             const isNew = !foundVarieties.has(variety.name);
-            addKoi(variety, a, pick(freeNeighbours(a)), 0);
+            const baby = addKoi(variety, a, pick(freeNeighbours(a)), 0);
             mother.restTime = father.restTime = BREED_REST;
             updateVarieties();
             saveGarden();
             if (isNew) showMessage(`🎉 Nouvelle variété : ${variety.name} (${mother.variety.name} × ${father.variety.name})`, 6000);
             else showMessage(`🐣 Un petit est né : ${variety.name}`);
-            return true;
+            return baby;
         }
 
         function updateBreeding(dt) {
@@ -1175,7 +1229,7 @@
             const ready = kois.filter(koi => koi.age === 1 && koi.restTime === 0 && inPond(koi.b));
             for (const [i, mother] of ready.entries()) for (const father of ready.slice(i + 1)) {
                 if (mother.mesh.position.distanceTo(father.mesh.position) < BREED_DISTANCE
-                    && Math.random() < BREED_CHANCE && giveBirth(mother, father)) {
+                    && Math.random() < BREED_CHANCE && giveBirth(mother, father, HYBRID_CHANCE)) {
                     birthDelay = BIRTH_INTERVAL;
                     return;
                 }
@@ -1301,24 +1355,89 @@
         // Affiche l'étiquette d'un koi, ou la masque avec null
         function identifyKoi(koi) {
             identified = koi;
-            labelTime = LABEL_SECONDS;
+            labelTime = readOnly ? LABEL_SECONDS : LABEL_SECONDS + 3; // le temps de toucher « Croiser »
             koiLabel.style.display = koi ? 'block' : 'none';
             if (!koi) return;
             const name = document.createElement('strong');
             name.innerText = koi.variety.name;
             koiLabel.replaceChildren(name, koi.variety.description + (koi.age < 1 ? ' (petit)' : ''));
+            if (readOnly || breeding || koi.age < 1) return;
+            const button = document.createElement('button');
+            button.innerText = '💞 Croiser';
+            button.addEventListener('click', () => startBreeding(koi));
+            koiLabel.append(button);
         }
 
         // L'étiquette suit le koi, sans sortir de l'écran
         function updateKoiLabel(dt) {
             if (!identified) return;
-            if ((labelTime -= dt) <= 0) return identifyKoi(null);
+            if (!breeding && (labelTime -= dt) <= 0) return identifyKoi(null);
             const { x, y } = toScreen(identified.mesh.position.clone());
             const width = koiLabel.offsetWidth, height = koiLabel.offsetHeight;
             const left = Math.max(8, Math.min(innerWidth - width - 8, x - width / 2));
             const top = Math.max(8, Math.min(innerHeight - height - 8, y - height - 24));
             koiLabel.style.transform = `translate(${left}px, ${top}px)`;
         }
+
+        // --- CROISEMENT CHOISI PAR LE JOUEUR ---
+        let breeding = null; // { first, second } : koi choisis, second à null tant qu'il manque
+
+        function startBreeding(koi) {
+            breeding = { first: koi, second: null };
+            drawing = touchStart = pressed = null;
+            cursor.visible = false;
+            document.body.classList.add('breeding');
+            toggleVarieties(false);
+            identifyKoi(koi);
+            showBreeding();
+        }
+
+        function stopBreeding() {
+            breeding = null;
+            document.body.classList.remove('breeding');
+            identifyKoi(null);
+        }
+
+        // Koi cliqué ou touché : second parent pendant un croisement, sinon koi à identifier
+        function selectKoi(koi) {
+            if (breeding) {
+                if (koi === breeding.first) return;
+                if (koi.age < 1) return showMessage('Ce petit est trop jeune : choisissez un adulte.');
+                breeding.second = koi;
+                showBreeding();
+            }
+            identifyKoi(koi);
+        }
+
+        function showBreeding() {
+            const { first, second } = breeding;
+            const button = document.getElementById('breed');
+            button.style.display = second ? '' : 'none';
+            button.innerText = `💞 Croiser (${BREED_COST} ¥)`;
+            document.getElementById('breeding-text').innerHTML = second
+                ? `Croiser <strong>${first.variety.name}</strong> et <strong>${second.variety.name}</strong> ?`
+                    + (kois.length >= koiGoal() ? '<small>Le jardin est plein : un koi d\'une variété nombreuse laissera sa place au petit.</small>' : '')
+                : `Touchez un second koi, à croiser avec ce <strong>${first.variety.name}</strong>.`;
+        }
+
+        function breed() {
+            const { first, second } = breeding;
+            if (budget < BREED_COST) return showMessage('Budget insuffisant.');
+            if (kois.length >= koiGoal() && !koiToRemove()) return showMessage("Pas de place pour un petit : ajoutez des cours d'eau.");
+            const baby = giveBirth(first, second, PAID_HYBRID_CHANCE);
+            if (!baby) return showMessage('Pas de place pour un petit en ce moment. Réessayez.');
+            budget -= BREED_COST;
+            if (!baby.variety.parents) {
+                showMessage(`🐣 Un petit ${baby.variety.name} est né. ` + (hybridOf(first, second)
+                    ? 'Cette paire peut donner un hybride : réessayez !' : 'Cette paire ne donne pas d\'hybride.'), 5000);
+            }
+            stopBreeding();
+            identifyKoi(baby);
+            document.getElementById('koi').innerText = kois.length;
+            updateUI();
+            saveGarden();
+        }
+        window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && breeding) stopBreeding(); });
 
         // --- VARIÉTÉS PRÉSENTES ---
         const varietyRows = KOI_VARIETIES.map(variety => {
@@ -1327,10 +1446,11 @@
             row.innerHTML = `<span class="swatch"></span><div>${variety.name}<small>${variety.description}</small></div><strong></strong>`;
             // Pastille : la couleur de base et les taches de la variété
             const [first, second = first] = variety.spots.map(css);
-            row.querySelector('.swatch').style.background = variety.crown
-                ? `radial-gradient(circle, ${css(variety.crown)} 32%, ${css(variety.base)} 36%)`
-                : `radial-gradient(circle at 30% 30%, ${first} 32%, transparent 36%),
-                   radial-gradient(circle at 75% 72%, ${second} 26%, transparent 30%), ${css(variety.base)}`;
+            const layers = [];
+            if (variety.crown) layers.push(`radial-gradient(circle, ${css(variety.crown)} 32%, transparent 36%)`);
+            if (first) layers.push(`radial-gradient(circle at 30% 30%, ${first} 32%, transparent 36%)`,
+                `radial-gradient(circle at 75% 72%, ${second} 26%, transparent 30%)`);
+            row.querySelector('.swatch').style.background = [...layers, css(variety.base)].join(', ');
             document.querySelector('#varieties ul').appendChild(row);
             return { variety, row, count: row.querySelector('strong'), details: row.querySelector('small') };
         });
@@ -1371,7 +1491,7 @@
             const goal = koiGoal();
             const walkerGoal = water ? Math.min(MAX_WALKERS, water * 2, Math.ceil(visitors / 6)) : 0;
             if (kois.length < goal) spawnKoi();
-            else if (kois.length > goal) removeKoi(kois[0]);
+            else if (kois.length > goal) removeKoi(koiToRemove() || kois[0]);
             if (kois.length >= goal) awaitedVarieties.length = 0;
             if (walkers.length < walkerGoal) spawnWalker();
             else if (walkers.length > walkerGoal) removeWalker(walkers[0]);
@@ -1421,7 +1541,7 @@
 
         // L'outil passe avant l'identification quand il peut agir sur la case d'eau
         function toolLeavesKoi(cell) {
-            if (!editing) return true;
+            if (!editing || breeding) return true;
             if (!cell || !isWater(cell.gx, cell.gz) || currentTool === 'erase') return false;
             return currentTool !== 'bridge' || buildProblem(cell.gx, cell.gz, 'bridge') !== null;
         }
@@ -1436,7 +1556,7 @@
 
         renderer.domElement.addEventListener('pointermove', (e) => {
             if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > TAP_SLOP) pressed = null;
-            if (!editing) return;
+            if (!editing || breeding) return;
             if (e.pointerType === 'touch') {
                 if (touchStart && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > TAP_SLOP) {
                     const { cell } = touchStart;
@@ -1479,7 +1599,7 @@
             // Un deuxième doigt n'est pas « primaire » : le geste concerne alors la caméra
             const koi = e.isPrimary && toolLeavesKoi(cell) ? koiUnder(e) : null;
             if (koi) pressed = { x: e.clientX, y: e.clientY, koi };
-            if (!editing) return;
+            if (!editing || breeding) return; // pendant un croisement, les outils sont suspendus
             if (e.pointerType === 'touch') {
                 if (e.isPrimary) fingers.clear();
                 fingers.add(e.pointerId);
@@ -1495,7 +1615,7 @@
         function endPointer(e) {
             const koi = e.type === 'pointerup' && pressed && kois.includes(pressed.koi) ? pressed.koi : null;
             pressed = null;
-            if (koi) identifyKoi(koi);
+            if (koi) selectKoi(koi);
             if (e.pointerType === 'touch') {
                 fingers.delete(e.pointerId);
                 if (touchStart && !koi && e.type === 'pointerup') useTool(touchStart.cell);
@@ -1512,6 +1632,7 @@
 
         // Passe du mode lecture au mode édition, et inversement
         function setEditing(on) {
+            if (breeding) stopBreeding();
             editing = on && !readOnly;
             document.body.classList.toggle('editing', editing);
             document.getElementById('edit').innerText = editing ? '✅ Terminer' : '✏️ Modifier';
