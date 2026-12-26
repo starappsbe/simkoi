@@ -173,6 +173,7 @@
             font-size: 14px;
         }
         #varieties li.absent { opacity: 0.6; }
+        #varieties li.unknown .swatch { filter: grayscale(1) brightness(0.6); }
         #varieties li > div { flex: 1; }
         #varieties small { display: block; font-size: 12px; }
         #varieties .swatch {
@@ -943,7 +944,8 @@
             return options.length ? pick(options) : null;
         }
 
-        // Variétés : nom et description affichés au joueur, couleur de base, couleurs des taches, part de taches
+        // Variétés : nom et description affichés au joueur, couleur de base, couleurs des taches, part de taches.
+        // Celles qui ont des parents sont des hybrides : elles ne s'obtiennent que par croisement.
         const KOI_VARIETIES = [
             { name: 'Kohaku', description: 'Blanc à taches rouges', base: 0xfffaf0, spots: [0xe8401c], amount: 0.48 },
             { name: 'Sanke', description: 'Blanc à taches rouges et noires', base: 0xfffaf0, spots: [0xe8401c, 0x22222a], amount: 0.55 },
@@ -951,8 +953,15 @@
             { name: 'Yamabuki ogon', description: 'Jaune doré', base: 0xffb22e, spots: [0xffcf6a], amount: 0.3 },
             { name: 'Benigoi', description: 'Rouge orangé uni', base: 0xff6a1f, spots: [0xff8b3d], amount: 0.3 },
             { name: 'Tancho', description: 'Blanc, une tache rouge sur la tête', base: 0xfffaf0, spots: [], amount: 0, crown: 0xe8281c },
-            { name: 'Asagi', description: 'Gris-bleu à taches orange', base: 0x7d93a8, spots: [0xe8702c], amount: 0.35 }
+            { name: 'Asagi', description: 'Gris-bleu à taches orange', base: 0x7d93a8, spots: [0xe8702c], amount: 0.35 },
+            { name: 'Goshiki', description: 'Gris ardoise à taches rouges et blanches', base: 0x4d5566, spots: [0xe8401c, 0xfffaf0], amount: 0.5, parents: ['Kohaku', 'Asagi'] },
+            { name: 'Hariwake', description: 'Blanc à taches dorées', base: 0xfffaf0, spots: [0xffb22e], amount: 0.5, parents: ['Kohaku', 'Yamabuki ogon'] },
+            { name: 'Kin showa', description: 'Noir à taches dorées', base: 0x2a2a30, spots: [0xffb22e], amount: 0.55, parents: ['Showa', 'Yamabuki ogon'] },
+            { name: 'Tancho showa', description: 'Noir et blanc, une tache rouge sur la tête', base: 0x2a2a30, spots: [0xfffaf0], amount: 0.55, crown: 0xe8281c, parents: ['Tancho', 'Showa'] },
+            { name: 'Aka sanke', description: 'Rouge à taches noires', base: 0xe8401c, spots: [0x22222a], amount: 0.4, parents: ['Sanke', 'Benigoi'] }
         ];
+        const WILD_VARIETIES = KOI_VARIETIES.filter(variety => !variety.parents);
+        const foundVarieties = new Set(); // noms des variétés déjà obtenues dans ce jardin
         const koiMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const KOI_LENGTH = 1.4;
 
@@ -1012,11 +1021,16 @@
             if (!starts.length) return;
             const a = pick(starts), options = freeNeighbours(a);
             if (!options.length) return;
-            // a -> b : segment d'où il part ; c, d : points suivants ; t : avancée sur la courbe
+            addKoi(awaitedVarieties.shift() || pick(WILD_VARIETIES), a, pick(options), 1);
+        }
+
+        // a -> b : segment d'où il part ; age : de 0 (petit) à 1 (adulte)
+        function addKoi(variety, a, b, age) {
+            // c, d : points suivants ; t : avancée sur la courbe ; restTime : secondes avant de pouvoir se reproduire
             const koi = {
-                ...koiMesh(awaitedVarieties.shift() || pick(KOI_VARIETIES)), a, b: pick(options), c: null, d: null, t: 0,
+                ...koiMesh(variety), a, b, c: null, d: null, t: 0,
                 cruise: 0.7 + Math.random() * 0.7, speed: 0, phase: Math.random() * 6, waiting: 0, turning: 0,
-                size: 0.95 + Math.random() * 0.2, growth: 0
+                size: 0.95 + Math.random() * 0.2, growth: 0, age, restTime: Math.random() * BREED_REST
             };
             reserved.set(koi.a, koi);
             reserved.set(koi.b, koi);
@@ -1100,7 +1114,72 @@
             }
             position.needsUpdate = true;
             koi.growth = Math.min(1, koi.growth + dt);
-            koi.mesh.scale.setScalar(koi.size * Math.max(0.01, koi.growth));
+            koi.age = Math.min(1, koi.age + dt / ADULT_SECONDS);
+            koi.restTime = Math.max(0, koi.restTime - dt);
+            koi.mesh.scale.setScalar(koi.size * Math.max(0.01, koi.growth) * (0.35 + 0.65 * koi.age));
+        }
+
+        // --- CROISEMENT DES KOI ---
+        // Deux adultes qui se croisent dans un étang ont parfois un petit.
+        const ADULT_SECONDS = 90;    // durée de croissance d'un petit
+        const BREED_REST = 60;       // repos d'un parent après une naissance
+        const BIRTH_INTERVAL = 30;   // délai minimal entre deux naissances dans le jardin
+        const BREED_DISTANCE = 2.5;
+        const BREED_CHANCE = 0.15;   // par seconde, pour deux koi proches
+        const HYBRID_CHANCE = 0.25;  // quand les parents peuvent donner un hybride
+        let birthDelay = BIRTH_INTERVAL, breedClock = 0;
+
+        // Un étang : au moins un carré de 2 × 2 cases d'eau
+        function inPond(point) {
+            const gx = Math.floor(point / POINTS) >> 1, gz = (point % POINTS) >> 1;
+            return [-1, 1].some(dx => [-1, 1].some(dz =>
+                isWater(gx, gz) && isWater(gx + dx, gz) && isWater(gx, gz + dz) && isWater(gx + dx, gz + dz)));
+        }
+
+        function childVariety(mother, father) {
+            const names = [mother.variety.name, father.variety.name];
+            const hybrid = KOI_VARIETIES.find(({ parents }) => parents && parents.every(name => names.includes(name)));
+            return hybrid && Math.random() < HYBRID_CHANCE ? hybrid : pick([mother, father]).variety;
+        }
+
+        // Le koi qui laisse sa place : le plus ancien, si possible sans faire disparaître sa variété
+        function koiToReplace(parents) {
+            const others = kois.filter(koi => !parents.includes(koi));
+            return others.find(koi => kois.some(k => k !== koi && k.variety === koi.variety)) || others[0];
+        }
+
+        // Renvoie false s'il n'y a pas de place pour le petit
+        function giveBirth(mother, father) {
+            const a = [mother.a, mother.b, father.a, father.b].flatMap(p => freeNeighbours(p)).find(p => freeNeighbours(p).length);
+            if (a === undefined) return false;
+            if (kois.length >= koiGoal()) {
+                const leaving = koiToReplace([mother, father]);
+                if (!leaving) return false;
+                removeKoi(leaving);
+            }
+            const variety = childVariety(mother, father);
+            const isNew = !foundVarieties.has(variety.name);
+            addKoi(variety, a, pick(freeNeighbours(a)), 0);
+            mother.restTime = father.restTime = BREED_REST;
+            updateVarieties();
+            saveGarden();
+            if (isNew) showMessage(`🎉 Nouvelle variété : ${variety.name} (${mother.variety.name} × ${father.variety.name})`, 6000);
+            else showMessage(`🐣 Un petit est né : ${variety.name}`);
+            return true;
+        }
+
+        function updateBreeding(dt) {
+            // Dans un jardin partagé, on ne fait que regarder
+            if (readOnly || (birthDelay -= dt) > 0 || (breedClock += dt) < 1) return;
+            breedClock = 0;
+            const ready = kois.filter(koi => koi.age === 1 && koi.restTime === 0 && inPond(koi.b));
+            for (const [i, mother] of ready.entries()) for (const father of ready.slice(i + 1)) {
+                if (mother.mesh.position.distanceTo(father.mesh.position) < BREED_DISTANCE
+                    && Math.random() < BREED_CHANCE && giveBirth(mother, father)) {
+                    birthDelay = BIRTH_INTERVAL;
+                    return;
+                }
+            }
         }
 
         // --- PROMENEURS ---
@@ -1227,7 +1306,7 @@
             if (!koi) return;
             const name = document.createElement('strong');
             name.innerText = koi.variety.name;
-            koiLabel.replaceChildren(name, koi.variety.description);
+            koiLabel.replaceChildren(name, koi.variety.description + (koi.age < 1 ? ' (petit)' : ''));
         }
 
         // L'étiquette suit le koi, sans sortir de l'écran
@@ -1253,19 +1332,22 @@
                 : `radial-gradient(circle at 30% 30%, ${first} 32%, transparent 36%),
                    radial-gradient(circle at 75% 72%, ${second} 26%, transparent 30%), ${css(variety.base)}`;
             document.querySelector('#varieties ul').appendChild(row);
-            return { variety, row, count: row.querySelector('strong') };
+            return { variety, row, count: row.querySelector('strong'), details: row.querySelector('small') };
         });
 
         function updateVarieties() {
-            let present = 0;
-            for (const { variety, row, count } of varietyRows) {
+            kois.forEach(koi => foundVarieties.add(koi.variety.name));
+            for (const { variety, row, count, details } of varietyRows) {
                 const number = kois.filter(koi => koi.variety === variety).length;
-                if (number) present++;
+                const found = foundVarieties.has(variety.name);
                 count.innerText = number;
+                details.innerText = found ? variety.description
+                    : variety.parents ? `À obtenir : ${variety.parents.join(' × ')}` : 'Pas encore venue au jardin';
+                row.classList.toggle('unknown', !found);
                 row.classList.toggle('absent', number === 0);
             }
             document.getElementById('varieties-summary').innerText =
-                `${kois.length} koi dans le jardin, ${present} variété${present > 1 ? 's' : ''} sur ${KOI_VARIETIES.length}`;
+                `${kois.length} koi dans le jardin. Collection : ${foundVarieties.size} variété${foundVarieties.size > 1 ? 's' : ''} sur ${KOI_VARIETIES.length}`;
         }
 
         function toggleVarieties(open = !document.body.classList.contains('show-varieties')) {
@@ -1275,16 +1357,22 @@
         window.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleVarieties(false); });
 
         // --- POPULATION ---
-        // Un koi pour deux cases d'eau, un promeneur pour six visiteurs.
+        // Un koi pour deux cases d'eau
+        function koiGoal() {
+            const water = grid.flat().filter(type => type === 'river' || type === 'bridge').length;
+            return Math.min(MAX_KOI, Math.ceil(water / 2));
+        }
+
+        // Fait venir ou partir un koi et un promeneur (un pour six visiteurs).
         // Renvoie true si le nombre de koi a changé.
         function populate() {
             const before = kois.length;
             const water = grid.flat().filter(type => type === 'river' || type === 'bridge').length;
-            const koiGoal = Math.min(MAX_KOI, Math.ceil(water / 2));
+            const goal = koiGoal();
             const walkerGoal = water ? Math.min(MAX_WALKERS, water * 2, Math.ceil(visitors / 6)) : 0;
-            if (kois.length < koiGoal) spawnKoi();
-            else if (kois.length > koiGoal) removeKoi(kois[0]);
-            if (kois.length >= koiGoal) awaitedVarieties.length = 0;
+            if (kois.length < goal) spawnKoi();
+            else if (kois.length > goal) removeKoi(kois[0]);
+            if (kois.length >= goal) awaitedVarieties.length = 0;
             if (walkers.length < walkerGoal) spawnWalker();
             else if (walkers.length > walkerGoal) removeWalker(walkers[0]);
             document.getElementById('koi').innerText = kois.length;
@@ -1497,7 +1585,7 @@
         // Même contenu dans le navigateur et dans les fichiers exportés
         function serializeSave() {
             const varieties = [...kois.map(koi => koi.variety), ...awaitedVarieties].map(variety => variety.name);
-            return JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties });
+            return JSON.stringify({ version: 1, budget, tiles: listTiles(), kois: varieties, found: [...foundVarieties] });
         }
 
         // Renvoie null si le texte ne contient pas de sauvegarde valide
@@ -1528,6 +1616,9 @@
                 // Absent des sauvegardes plus anciennes : les variétés sont alors tirées au hasard
                 if (Array.isArray(save.kois)) {
                     awaitedVarieties.push(...save.kois.map(name => KOI_VARIETIES.find(v => v.name === name)).filter(Boolean));
+                }
+                if (Array.isArray(save.found)) {
+                    save.found.filter(name => KOI_VARIETIES.some(v => v.name === name)).forEach(name => foundVarieties.add(name));
                 }
                 placeTiles(save.tiles);
                 return true;
@@ -1698,6 +1789,7 @@
         function update(dt) {
             waterTime.value += dt;
             kois.forEach(koi => updateKoi(koi, dt));
+            updateBreeding(dt);
             walkers.forEach(walker => updateWalker(walker, dt));
             updatePetals(dt);
         }
