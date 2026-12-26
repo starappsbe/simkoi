@@ -66,11 +66,11 @@ Sur écran tactile :
 
 ### Sauvegarde
 
-Le jardin est sauvegardé automatiquement dans votre navigateur, avec les variétés de ses koi et votre collection. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
+Le jardin est sauvegardé automatiquement dans votre navigateur, avec la variété et l'âge de ses koi et votre collection. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
 
 Pour conserver une copie ou reprendre la partie sur un autre appareil, passez en mode édition :
 
-- **💾 Exporter** télécharge la sauvegarde complète (budget, cases, variétés des koi et collection) dans un fichier `simkoi-AAAA-MM-JJ.json`.
+- **💾 Exporter** télécharge la sauvegarde complète (budget, cases, variété et âge des koi, collection) dans un fichier `simkoi-AAAA-MM-JJ.json`.
 - **📂 Importer** remplace le jardin actuel par celui d'un fichier exporté, après confirmation.
 
 ### Partage
