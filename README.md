@@ -27,33 +27,32 @@ Vous commencez avec 5 000 ¥ et un petit jardin, sur une grille de 16 × 16 case
 - Des jardins zen côte à côte se rejoignent en un seul grand jardin.
 - Il y a environ un koi pour deux cases d'eau, jusqu'à 32.
 - Cliquez sur un koi, ou touchez-le, pour connaître sa variété : kohaku, sanke, showa, yamabuki ogon, benigoi, tancho ou asagi. En mode édition, l'outil sélectionné passe d'abord : Effacer agit toujours, et Pont là où un pont est possible.
-- **🎏 Variétés** ouvre la liste de toutes les variétés, avec le nombre de koi de chacune dans le jardin. Les variétés absentes y figurent avec 0.
-- Pour croiser deux koi, touchez le premier, puis **💞 Croiser**, puis le second, et confirmez (300 ¥). Voir [Croisements](#croisements).
+- **🎏 Variétés** ouvre la collection : toutes les variétés, avec le nombre de koi de chacune dans le jardin. Celles que vous n'avez jamais obtenues sont grisées.
 - Plus il y a de visiteurs, plus il y a de promeneurs. Ils ne traversent l'eau que par les ponts.
 - Toutes les 5 secondes, les visiteurs laissent 0,50 ¥ chacun en offrande.
 - Chaque sorte de décor différente à deux cases ou moins d'une maison de thé ou d'une pagode augmente ses offrandes de 20 %. Avec les cinq sortes, elles doublent ; répéter le même décor n'ajoute rien.
 
-### Croisements
+### Croisement des koi
 
-Six variétés ne naissent que d'un croisement. Une paire compatible donne la nouvelle variété une fois sur deux ; sinon, et pour toutes les autres paires, le petit a la variété d'un de ses parents. Les variétés existent réellement, mais leurs parentés sont simplifiées pour le jeu.
+Quand deux koi adultes se croisent dans un étang (au moins 2 × 2 cases d'eau), ils ont parfois un petit, qui devient adulte en une minute et demie. Si le jardin est complet, il prend la place d'un koi de la variété la plus nombreuse, jamais d'un de ses parents.
 
-<details>
-<summary>Voir les paires compatibles</summary>
+Vous pouvez aussi choisir les parents, dans un étang ou non : touchez un koi adulte, puis **💞 Croiser**, puis un second adulte, et confirmez (300 ¥). C'est possible en mode lecture comme en mode édition.
 
-| Parents | Nouvelle variété |
+Le petit hérite de la variété d'un de ses parents. Certains couples donnent aussi un hybride, qui ne s'obtient que de cette façon : une fois sur quatre pour une naissance spontanée, une fois sur deux si vous avez choisi les parents.
+
+| Parents | Hybride |
 | --- | --- |
-| Asagi × Sanke | Goshiki |
-| Yamabuki ogon × Kohaku | Hariwake |
-| Yamabuki ogon × Showa | Ki utsuri |
-| Benigoi × Showa | Hi utsuri |
-| Tancho × Sanke | Tancho sanke |
+| Kohaku × Asagi | Goshiki |
+| Kohaku × Yamabuki ogon | Hariwake |
+| Showa × Yamabuki ogon | Kin showa |
 | Tancho × Showa | Tancho showa |
+| Sanke × Benigoi | Aka sanke |
+| Showa × Benigoi | Hi utsuri |
+| Tancho × Sanke | Tancho sanke |
 
-</details>
+Ces variétés existent réellement, mais leurs parentés sont simplifiées pour le jeu.
 
-- Le croisement est possible en mode lecture comme en mode édition, mais pas dans un jardin partagé.
-- Quand le jardin est plein, un koi de la variété la plus nombreuse laisse sa place au petit. Ce n'est jamais un de ses parents.
-- Une variété découverte le reste, même si ses koi disparaissent. **🔄 Nouveau jardin** efface aussi les découvertes.
+Il n'y a pas de naissance dans un jardin partagé.
 
 ### Contrôles
 
@@ -73,11 +72,16 @@ Sur écran tactile :
 
 ### Sauvegarde
 
-Le jardin est sauvegardé automatiquement dans votre navigateur, avec les variétés de ses koi et vos découvertes. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
+Le jardin est sauvegardé automatiquement dans votre navigateur, avec les variétés de ses koi et votre collection. Il n'est pas partagé entre navigateurs ou appareils, et disparaît si vous effacez les données du site. Le bouton **🔄 Nouveau jardin**, en mode édition, permet de recommencer.
+
+Pour conserver une copie ou reprendre la partie sur un autre appareil, passez en mode édition :
+
+- **💾 Exporter** télécharge la sauvegarde complète (budget, cases, variétés des koi et collection) dans un fichier `simkoi-AAAA-MM-JJ.json`.
+- **📂 Importer** remplace le jardin actuel par celui d'un fichier exporté, après confirmation.
 
 ### Partage
 
-Le bouton **🔗 Partager** copie un lien vers votre jardin tel qu'il est à cet instant. Ceux qui l'ouvrent peuvent le regarder, mais pas le modifier, et leur propre jardin est conservé. Les variétés de koi ne sont pas dans le lien : vos créations n'y apparaissent pas. Le jardin est contenu dans le lien lui-même : si vous le changez ensuite, partagez un nouveau lien.
+Le bouton **🔗 Partager** copie un lien vers votre jardin tel qu'il est à cet instant. Ceux qui l'ouvrent peuvent le regarder, mais pas le modifier, et leur propre jardin est conservé. Le jardin est contenu dans le lien lui-même : si vous le changez ensuite, partagez un nouveau lien.
 
 ## Lancer le jeu en local
 
